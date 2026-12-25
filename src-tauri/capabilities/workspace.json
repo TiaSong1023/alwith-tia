@@ -1,0 +1,12 @@
+{
+  "identifier": "workspace",
+  "description": "Project explorer, editor and session device panel",
+  "windows": ["main"],
+  "permissions": [
+    "alwith-fs:default",
+    "alwith-fs:workspace-write",
+    "alwith-device:default",
+    "core:window:allow-destroy",
+    "dialog:allow-message"
+  ]
+}

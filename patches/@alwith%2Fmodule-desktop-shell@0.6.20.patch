@@ -1,0 +1,171 @@
+diff --git a/build.js b/build.js
+index 8f1a05154bb650fec2083984f073734cb77bdd41..a99cae20ca131822b2f7b90f8aae0fee61b9ad3b 100644
+--- a/build.js
++++ b/build.js
+@@ -126,7 +126,7 @@ export default ${JSON.stringify(`/${iconName}`)};
+       beforeDevCommand: "bun run stage && bun run dev",
+       beforeBuildCommand: "bun run stage && bun run build"
+     },
+-    // The asset protocol serves local skill icons and plugin screenshots from the Codex home (the toolbox), plus Vibemon assets with auth.
++    // The asset protocol serves local skill icons and plugin screenshots from the Codex home (the toolbox), plus optional Vibemon assets.
+     // A glob does not enter hidden directories, and Codex keeps its system skills in one, so that one is named.
+     app: {
+       windows: [desktopWindow(c)],
+@@ -137,7 +137,7 @@ export default ${JSON.stringify(`/${iconName}`)};
+           scope: [
+             "$HOME/.codex/**",
+             "$HOME/.codex/skills/.system/**",
+-            ...(c.modules.includes("auth") ? ["$APPDATA/vibemon/**"] : [])
++            ...(c.modules.includes("vibemon") ? ["$APPDATA/vibemon/**"] : [])
+           ]
+         }
+       }
+diff --git a/status-labels.js b/status-labels.js
+index 9498cb3b6b9dea332dfbc1b979cc82e5d31ff891..c57ba8a9aaa093aee581f878f81150ac7b7bb35e 100644
+--- a/status-labels.js
++++ b/status-labels.js
+@@ -1,8 +1,8 @@
+ const labels = {"zh-CN": {"signing": "签名", "server": "服务器", "version": "版本号", "cli": "CLI", "title": "服务器 / CLI", "source": "源码", "development": "测试服"}, "ar": {"signing": "التوقيع", "server": "الخادم", "version": "إصدار", "cli": "سطر الأوامر", "title": "الخادم / سطر الأوامر", "source": "مصدر", "development": "خادم الاختبار"}, "en": {"signing": "Signing", "server": "Server", "version": "Version", "cli": "CLI", "title": "Server / CLI", "source": "Source", "development": "Test server"}};
+ export function desktopStatusLabels(language) { return labels[language] ?? labels[language.split("-")[0]] ?? labels.en }
+ const navigationLabels = {
+-  "zh-CN": {"pin": "固定侧边栏", "unpin": "收起侧边栏", "pages": "页面导航", "page": "第 {{number}} 页", "overview": "缩略图总览", "campaigns": "探索 Vibémon", "movePane": "移动“{{title}}”"},
+-  "en": {"pin": "Pin sidebar", "unpin": "Collapse sidebar", "pages": "Page navigation", "page": "Page {{number}}", "overview": "Overview", "campaigns": "Explore Vibémon", "movePane": "Move {{title}}"}
++  "zh-CN": {"pin": "固定侧边栏", "unpin": "收起侧边栏", "pages": "页面导航", "page": "第 {{number}} 页", "overview": "缩略图总览", "campaigns": "探索", "movePane": "移动“{{title}}”"},
++  "en": {"pin": "Pin sidebar", "unpin": "Collapse sidebar", "pages": "Page navigation", "page": "Page {{number}}", "overview": "Overview", "campaigns": "Explore", "movePane": "Move {{title}}"}
+ };
+ /** The main window's chrome names: the sidebar toggle, canvas pagination and overview, the campaign slot and pane grips. */
+ export function desktopNavigationLabels(language) {
+diff --git a/workspace.js b/workspace.js
+--- a/workspace.js
++++ b/workspace.js
+@@ -20,7 +20,6 @@
+ import { createPortal, flushSync } from "react-dom";
+ import { Button } from "@nyssance/shadcn/vega/components/ui/button";
+ import { SidebarProvider } from "@nyssance/shadcn/vega/components/ui/sidebar";
+-import { vibemonBanner } from "./campaigns.js";
+ import { connectDesktopOverview } from "./overview.js";
+ import { desktopNavigationLabels } from "./status-labels.js";
+ import { DesktopStatusBar } from "./status-item.js";
+@@ -272,7 +271,7 @@
+     blocks: panes.filter((pane) => !pane.hidden).map((pane) => ({
+       name: pane.id,
+       min: pane.min ?? MIN_BLOCK_WIDTH,
+-      width: pane.maximized ? screenWidth : requested[pane.id]
++      width: pane.width?.(screenWidth, viewportWidth) ?? (pane.maximized ? screenWidth : requested[pane.id])
+     }))
+   });
+   const sizes = {
+@@ -321,6 +320,13 @@
+     if (!api || viewportWidth === 0 || appliedKey.current === geometryKey || divider.current)
+       return;
+     appliedKey.current = geometryKey;
++    // Atlas suspends geometry and pagination in overview. Refresh both before
++    // the next paint without navigating out of a multi-step rearrangement.
++    if (!pending.current && api.overview.getState()) {
++      api.overview.exit(api.getState().activeRegion ?? undefined);
++      api.overview.enter();
++      return;
++    }
+     const target = pending.current ?? { region: callbacks.current.region, animate: false };
+     api.refresh({ direction });
+     pending.current = null;
+@@ -334,7 +340,12 @@
+       if (divider.current)
+         return;
+       setMoving(false);
++      // A pinned sidebar can be the first region of a snap, but never owns a dot.
++      const state = api.getState();
++      const pane = state.visibleRegions.find((id) => callbacks.current.paneIds.includes(id));
++      if (state.activeRegion === "navigation" && pane)
++        api.goTo(pane, { instant: true });
+       settle(groupRegion(api, api.getGeometry().selected, callbacks.current.paneIds, api.getState().activeRegion));
+     };
+     api.on("settle", settled);
+     const stopOverview = api.overview.subscribe((state) => {
+@@ -496,7 +507,7 @@
+   });
+ }
+ const FIRST_PARTY = ["ai.alwith.u"];
+-const CAMPAIGNS = [{ id: "vibemon", image: vibemonBanner }];
++const CAMPAIGNS = [];
+ function isFirstParty(identifier) {
+   return FIRST_PARTY.some((id) => identifier === id || identifier.startsWith(`${id}.`));
+ }
+@@ -513,7 +524,7 @@
+     className: className ? `desktop-shell-navigation-footer ${className}` : "desktop-shell-navigation-footer",
+     children: [
+       status === undefined ? jsx_w77yafs4(DesktopUpdateStatus, {}) : status,
+-      slot && jsx_w77yafs4(NavigationCampaigns, {
++      slot && CAMPAIGNS.length > 0 && jsx_w77yafs4(NavigationCampaigns, {
+         label: slot.label,
+         onOpen: slot.onOpen
+       }),
+@@ -568,6 +579,7 @@
+   onRegionChange,
+   initialNavigationPinned = true,
+   onNavigationPinnedChange,
++  paneOrder: controlledOrder,
+   initialPaneOrder,
+   onPaneOrderChange,
+   labels: labelOverrides,
+@@ -581,7 +593,8 @@
+   const paneIds = panes.map((pane) => pane.id);
+   if (paneIds.length === 0 || new Set(paneIds).size !== paneIds.length || paneIds.some((id) => !/^[a-z][a-zA-Z0-9]*$/.test(id) || SHELL_REGIONS.includes(id)))
+     throw new Error("Panes need unique camelCase IDs other than leading, navigation and trailing");
+-  const [paneOrder, setPaneOrder] = useState(initialPaneOrder ?? []);
++  const [localOrder, setPaneOrder] = useState(initialPaneOrder ?? []);
++  const paneOrder = controlledOrder ?? localOrder;
+   const arranged = arrangePanes(panes, paneOrder);
+   const first = arranged.find((pane) => !pane.hidden)?.id ?? arranged[0].id;
+   const labels = { ...defaultLabels(), ...labelOverrides };
+@@ -632,9 +645,9 @@
+       from: new Map(panesDrawn().map((node) => [node.dataset.screenPanel, node.getBoundingClientRect().left])),
+       focus
+     };
+-    setPaneOrder(order);
++    if (!controlledOrder) setPaneOrder(order);
+     orderSaving.current = orderSaving.current.then(() => onPaneOrderChange?.(order)).catch(onError);
+-  }, [onPaneOrderChange, onError]);
++  }, [controlledOrder, onPaneOrderChange, onError]);
+   const movePane = useCallback((id, offset, focus = false) => {
+     const { arranged } = latest.current;
+     const visible = arranged.filter((pane) => pane.movable && !pane.hidden);
+@@ -860,7 +873,7 @@
+                                 children: navigation
+                               })
+                             }),
+-                            footers === 0 && jsx_w77yafs4(NavigationCampaigns, {
++                            footers === 0 && CAMPAIGNS.length > 0 && jsx_w77yafs4(NavigationCampaigns, {
+                               label: labels.campaigns,
+                               onOpen: campaignSlot.onOpen
+                             })
+@@ -888,6 +901,7 @@
+                           "data-atlas-surface": pane.bare ? undefined : "",
+                           children: pane.children
+                         }),
++                        pane.accessories,
+                         pane.resizable && (canvas.dragging === pane.id || !pane.hidden && !pane.maximized) && jsx_w77yafs4(PaneDivider, {
+                           direction,
+                           edge,
+diff --git a/workspace.d.ts b/workspace.d.ts
+--- a/workspace.d.ts
++++ b/workspace.d.ts
+@@ -12,6 +12,10 @@
+  * minimum, otherwise the next one moves on to the following screen whole.
+  */
+ export interface DesktopPane {
++  /** Width requested before Atlas groups panes, in logical pixels. */
++  width?: (firstScreen: number, nextScreen: number) => number
++  /** Overlay next to the clipped pane surface, e.g. a controlled divider. */
++  accessories?: ReactNode
+   onDetach?: () => void
+   /** A unique camelCase ID other than `leading`, `navigation` and `trailing`; it is also the pane's region name. */
+   id: string
+@@ -116,6 +120,7 @@
+   /** Persists the pin choice; calls are serialized so a rapid toggle cannot restore an older value. */
+   onNavigationPinnedChange?: (pinned: boolean) => void | Promise<void>
+   /** The user's order of movable panes, as last reported by `onPaneOrderChange`; unknown IDs are ignored. */
++  paneOrder?: readonly string[]
+   initialPaneOrder?: readonly string[]
+   /** Persists the movable panes' order after the user moves one; calls are serialized. */
+   onPaneOrderChange?: (order: string[]) => void | Promise<void>

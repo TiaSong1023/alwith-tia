@@ -1,0 +1,217 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+@import "@alwith/module-chat/styles.css";
+@import "@alwith/module-chat/markdown.css";
+@import "@alwith/module-chat/session-list.css";
+@import "@alwith/module-chat/plugins.css";
+@import "@nyssance/atlas/styles.css";
+@import "@alwith/module-desktop-shell/styles.css";
+@import "@alwith/module-desktop-shell/theme.css";
+@import "@alwith/module-desktop-shell/tailwind.css";
+@source "../node_modules/@alwith/module-chat/dist";
+@source "../node_modules/@nyssance/shadcn/dist/vega";
+@source "../node_modules/@nyssance/reui/dist/vega";
+@source "../node_modules/@alwith/module-extension/dist";
+
+@source "../node_modules/@alwith/module-desktop-shell/*.js";
+
+@import "@alwith/module-file-tree/styles.css";
+@import "@alwith/module-editor/styles.css";
+@import "@alwith/module-tabs/styles.css";
+@import "allotment/dist/style.css";
+@source "../node_modules/@alwith/module-tabs/dist";
+@source "../node_modules/@alwith/module-device/dist";
+@source "../node_modules/@alwith/module-file-tree/dist";
+@source "../node_modules/@alwith/module-editor/dist";
+
+.panel-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+.panel-actions > button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.panel-actions > button:enabled:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.panel-actions > button:disabled { opacity: .45; cursor: default; }
+.panel-actions svg { width: 15px; height: 15px; }
+.panel-switcher {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 0;
+  height: var(--main-titlebar-height);
+  z-index: 31;
+}
+.file-panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--background);
+}
+.file-panel > .panel-actions {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  z-index: 2;
+}
+.file-workspace-panel, .workspace-editor-column, .file-workspace-editor, .file-workspace-tree {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--background);
+}
+.main-screen-pane { --divider-hit-width: 20px; }
+.file-workspace-panel {
+  position: relative;
+  --separator-border: var(--border);
+  --focus-border: var(--ring);
+}
+/* Allotment places the handle half its original width before the boundary. */
+.file-workspace-panel > .split-view > .sash-container > .sash-vertical {
+  width: var(--divider-hit-width);
+  translate: calc((var(--sash-size) - var(--divider-hit-width)) / 2) 0;
+}
+.workspace-editor-column { flex-direction: column; }
+.workspace-editor-column > .workspace-tab-host { flex: none; height: 40px; }
+.file-workspace-editor > .alwith-editor, .file-workspace-tree > .alwith-file-tree { flex: 1; min-width: 0; }
+.file-workspace-tree .alwith-tree-toolbar { height: 40px; flex: none; padding: 0 4px; }
+.file-workspace-panel .alwith-tab-action { width: 30px; height: 30px; padding: 0; border: 0; background: transparent; }
+.file-workspace-panel .alwith-tab-action:hover { background: var(--muted); }
+.panel-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.panel-empty button { display: inline-flex; align-items: center; gap: 6px; color: var(--foreground); cursor: pointer; padding: 6px 10px; border-radius: 8px; }
+.panel-empty button:hover { background: var(--muted); }
+
+/* A single hit area in the shared Atlas gutter. Keep the right pane at its minimum
+   until the pointer crosses the shaded half on release. */
+.panel-divider {
+  position: absolute;
+  inset: 0 0 0 auto;
+  translate: 50% 0;
+  z-index: 15;
+  width: var(--divider-hit-width);
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+}
+.panel-divider::after {
+  content: "";
+  position: absolute;
+  inset: 0 calc(50% - 1px);
+  border-radius: 2px;
+}
+.panel-divider:is(:hover, :focus-visible, [data-active=true])::after { background: var(--ring); }
+body:has(.panel-divider[data-active=true]) * { cursor: col-resize !important; user-select: none !important; }
+.panel-move-mask {
+  --drop-color: var(--ring);
+  --drop-tint: 13%;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 21;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--drop-color) var(--drop-tint), color-mix(in srgb, var(--background) 85%, transparent));
+  border: 2px dashed var(--drop-color);
+  border-radius: var(--main-surface-radius);
+  color: color-mix(in srgb, var(--drop-color) 60%, var(--foreground));
+  font-size: 13px;
+  font-weight: 500;
+  backdrop-filter: blur(6px);
+  transition: background-color 100ms, border-color 100ms, color 100ms;
+}
+.panel-move-mask[data-armed=true] {
+  --drop-color: #8055e6;
+  --drop-tint: 22%;
+}
+.dark .panel-move-mask[data-armed=true] { --drop-color: #b9a0ff; }
+.swap-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.swap-choices button {
+  cursor: pointer;
+  padding: 14px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+.swap-choices button:hover { background: var(--muted); }
+.swap-choices span { display: block; margin-bottom: 5px; color: var(--muted-foreground); font-size: 12px; }
+
+/* Keep Atlas's native page dots. Only workspace thumbnails participate in drops. */
+[data-atlas-overview-overlay] > :is([data-atlas-overview-target="chat"], [data-atlas-overview-target="device"], [data-atlas-overview-target="files"]) {
+  cursor: grab;
+  color: transparent;
+  user-select: none;
+  touch-action: none;
+  border-radius: 7px;
+}
+[data-atlas-overview-overlay]:has([data-drop]) > button {
+  cursor: grabbing;
+  border-color: transparent;
+  color: transparent;
+}
+[data-atlas-overview-overlay] > [data-drop]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 2px dashed #398aff;
+  background: rgb(57 138 255 / 9%);
+}
+[data-atlas-overview-overlay] > [data-drop=source]::after {
+  border-color: #9675ec;
+  background: rgb(150 117 236 / 6%);
+}
+[data-atlas-overview-overlay] > [data-drop=start]::after { inset-inline-end: 50%; }
+[data-atlas-overview-overlay] > [data-drop=end]::after { inset-inline-start: 50%; }
+.main-screen-pane[data-previewing] > .main-screen-pane-body {
+  position: absolute;
+  top: 0;
+  left: calc(var(--preview-left) + var(--atlas-gutter));
+  width: calc(var(--preview-width) - 2 * var(--atlas-gutter));
+}
+.overview-drag-badge {
+  pointer-events: none;
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 38px;
+  border-radius: 10px;
+  color: white;
+  background: #2679ed;
+  box-shadow: 0 4px 14px rgb(35 95 198 / 24%);
+}
+
+/* Keep conversation notices readable when the split reaches its minimum. */
+.main-screen-pane-body > .main-chat-surface { container-type: inline-size; }
+@container (width < 500px) {
+  .main-chat-surface [data-slot=alert]:has(> .border-s) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .main-chat-surface [data-slot=alert] > .border-s {
+    border: 0;
+    padding: 0;
+    justify-content: flex-end;
+  }
+}
