@@ -21,6 +21,7 @@
 @import "@alwith/module-editor/styles.css";
 @import "@alwith/module-tabs/styles.css";
 @import "allotment/dist/style.css";
+@import "./kitty-theme.css";
 @source "../node_modules/@alwith/module-tabs/dist";
 @source "../node_modules/@alwith/module-device/dist";
 @source "../node_modules/@alwith/module-file-tree/dist";
@@ -137,10 +138,9 @@ body:has(.panel-divider[data-active=true]) * { cursor: col-resize !important; us
   transition: background-color 100ms, border-color 100ms, color 100ms;
 }
 .panel-move-mask[data-armed=true] {
-  --drop-color: #8055e6;
+  --drop-color: color-mix(in srgb, var(--ring) 83%, var(--foreground));
   --drop-tint: 22%;
 }
-.dark .panel-move-mask[data-armed=true] { --drop-color: #b9a0ff; }
 .swap-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .swap-choices button {
   cursor: pointer;

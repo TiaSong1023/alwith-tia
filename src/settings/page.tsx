@@ -29,6 +29,7 @@ import { client } from "../client"
 import { providers } from "../providers"
 import { settingsBridge } from "../settings-bridge"
 import { changeLanguage, LANGUAGES } from "../i18n"
+import { KittyThemePicker } from "./kitty-theme-picker"
 import "@alwith/module-desktop-shell/settings.css"
 
 /** Default settings window: U's sections from the shell; application authors may replace this whole page. */
@@ -76,7 +77,10 @@ export function SettingsPage() {
           </SettingGroup>
         ) : null
       case "appearance":
-        return <AppearanceSection language={i18n.language} />
+        return <>
+          <KittyThemePicker />
+          <AppearanceSection language={i18n.language} />
+        </>
       case "provider":
         // U's models section: the Codex account over the main window's bridge, then the provider keys held by the native plugin.
         return (

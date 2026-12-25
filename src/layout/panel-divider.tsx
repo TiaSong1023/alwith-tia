@@ -1,7 +1,9 @@
 import { useDesktopCanvas } from "@alwith/module-desktop-shell/react"
+import { ChevronRight } from "lucide-react"
 import { useEffect, useRef, useState, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { dividerAt, type PanelId } from "./panel-layout"
+import { useKittyTheme } from "../kitty-theme"
 
 type Props = {
   first: PanelId[]
@@ -12,6 +14,7 @@ type Props = {
 
 export function PanelDivider({ first, fraction, resize, move }: Props) {
   const { t } = useTranslation()
+  const { icon } = useKittyTheme()
   const budget = useDesktopCanvas()?.budget ?? 0
   const stop = useRef<(() => void) | null>(null)
   const [drag, setDrag] = useState<ReturnType<typeof dividerAt> | null>(null)
@@ -71,7 +74,13 @@ export function PanelDivider({ first, fraction, resize, move }: Props) {
       }} />
     {!!drag?.mask && <div className="panel-move-mask" data-armed={drag.armed}
       style={{ width: drag.mask, left: `calc(100% + ${drag.mask}px)` }}>
-      <span>{t("moveNext")}</span>
+      <div className="push-hint">
+        <img src={icon} alt="" draggable={false} />
+        <div className="push-track" aria-hidden="true">
+          <span style={{width: `${drag.progress * 100}%`}}><ChevronRight size={16} strokeWidth={3} /></span>
+        </div>
+        <span>{t(drag.armed ? "kitty.release" : "moveNext")}</span>
+      </div>
     </div>}
   </>
 }

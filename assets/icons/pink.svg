@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="pink" x2="0" y2="1">
+      <stop stop-color="#ffebef"/>
+      <stop offset="1" stop-color="#ff9fb2"/>
+    </linearGradient>
+    <path id="star" d="M0-48Q6-6 38 0Q6 6 0 48Q-6 6-38 0Q-6-6 0-48Z" fill="#fff8d7"/>
+    <path id="flake" d="M0-34V34M-29-17L29 17M-29 17L29-17" fill="none" stroke="#f1fffa" stroke-width="12" stroke-linecap="round"/>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="url(#pink)"/>
+  <use href="#star" transform="translate(212 237) scale(1)"/>
+  <use href="#star" transform="translate(812 795) scale(0.84)"/>
+  <use href="#flake" transform="translate(374 198) scale(1)"/>
+  <use href="#flake" transform="translate(217 774) scale(1)"/>
+  <circle fill="white" cx="167" cy="382" r="12"/>
+  <circle fill="white" cx="512" cy="248" r="14"/>
+  <circle fill="white" cx="478" cy="836" r="12"/>
+  <circle fill="white" cx="751" cy="848" r="12"/>
+  <circle fill="white" cx="875" cy="483" r="12"/>
+  <g transform="translate(152 210) scale(30 26.5)" fill="white" stroke="#23191c" stroke-width=".85" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.3 9.7C2.6 7.2 2.8 3.8 4 3.4c1.2-.4 3.5 1 4.8 2a15 15 0 0 1 6.4 0c1.3-1 3.6-2.4 4.8-2 1.2.4 1.4 3.8.7 6.3 1 1.4 1.3 3 1 4.9-.6 4.4-4.3 6.2-9.7 6.2s-9.1-1.8-9.7-6.2c-.3-1.9 0-3.5 1-4.9Z"/>
+    <path d="m1 12.3 3 .6m-3 2.6 3-.3m-2 3.6 2.7-1.6M23 12.3l-3 .6m3 2.6-3-.3m2 3.6-2.7-1.6"/>
+    <g fill="#23191c" stroke="none">
+      <ellipse cx="7.3" cy="13.9" rx=".83" ry="1.22"/>
+      <ellipse cx="16.7" cy="13.9" rx=".83" ry="1.22"/>
+    </g>
+    <ellipse cx="12" cy="15.4" rx="1.03" ry=".78" fill="#ffcf24" stroke-width=".56"/>
+    <g fill="#ffb2b7" stroke="none">
+      <ellipse cx="5.85" cy="16.1" rx="1.13" ry=".62"/>
+      <ellipse cx="18.15" cy="16.1" rx="1.13" ry=".62"/>
+    </g>
+  </g>
+  <g stroke="#2b1a24" stroke-width="19" stroke-linejoin="round">
+    <path d="M680 334Q605 313 600 244Q649 253 680 185Q737 217 709 322Z" fill="#33b87c"/>
+    <path d="M685 340Q707 237 827 210Q809 263 852 302Q778 361 685 340Z" fill="#007f5a"/>
+    <circle cx="675" cy="303" r="33" fill="#ff3949"/>
+    <circle cx="731" cy="304" r="33" fill="#ff3949"/>
+  </g>
+  <g transform="translate(152 210) scale(30 26.5)" stroke="#23191c" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#ff1944" stroke-width=".78" transform="rotate(22 17.8 6.7)">
+      <path d="M17.8 6.7c-3.1-4.6-5.3-3.6-5.3 0s2.2 4.6 5.3 0c3.1-4.6 5.3-3.6 5.3 0s-2.2 4.6-5.3 0Z"/>
+      <path d="M16.3 6.1c-1.7-.9-2.4.9-.1 1.2m3.1-1.2c1.7-.9 2.4.9.1 1.2" fill="none" stroke-width=".5"/>
+      <circle cx="17.8" cy="6.7" r="1.78" fill="#ffca40"/>
+    </g>
+  </g>
+</svg>

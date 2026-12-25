@@ -2,6 +2,7 @@
 // `.dark` class before the first paint and keeps every window in step. Pages import this module once.
 import { useDesktopTheme } from "@alwith/module-desktop-shell/settings"
 import { initializeDesktopTheme } from "@alwith/module-desktop-shell/theme"
+import "./kitty-theme"
 
 initializeDesktopTheme()
 

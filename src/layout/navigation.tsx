@@ -1,4 +1,4 @@
-import appIcon from "@/generated/app-icon"
+import { useKittyTheme } from "../kitty-theme"
 import { sessionGroup } from "@alwith/module-chat/client"
 import { Pane } from "@alwith/module-chat/plugins"
 import { ScrollArea } from "@base-ui/react/scroll-area"
@@ -71,6 +71,7 @@ export function Navigation({ selectedId, screen, leadingPage, onOpenPlugins, onS
   onSettings: () => void
 }) {
   const { t, i18n } = useTranslation()
+  const { icon: appIcon } = useKittyTheme()
   const user = usePlatformAuth((state) => state.user)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const expansion = useSessionListExpansion()

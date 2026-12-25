@@ -1,4 +1,5 @@
 mod runtime;
+mod theme_icon;
 
 use tauri::Manager;
 
@@ -42,7 +43,8 @@ pub fn run() {
         .manage(runtime::RuntimeState::default())
         .invoke_handler(tauri::generate_handler![
             runtime::runtime_start,
-            runtime::runtime_send
+            runtime::runtime_send,
+            theme_icon::set_theme_icon
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event && window.label() == "main" {

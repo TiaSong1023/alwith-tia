@@ -71,10 +71,10 @@ export function usePanels(sessionId: string | null, cwd: string | null, setScree
     return () => window.removeEventListener("workspace:device-attached", onAttached)
   }, [])
 
-  function moveOut(id: PanelId) {
+  function moveOut(id: PanelId, focusAfterMove: PanelId = id) {
     setLayout(prev => enlarge(prev, id))
     resize(0.5)
-    focus({ id })
+    focus({ id: focusAfterMove })
   }
   function moveIn(id: PanelId, side?: 0 | 1) {
     if (split && side === undefined) {
@@ -137,8 +137,9 @@ export function usePanels(sessionId: string | null, cwd: string | null, setScree
       movable: split && layout.first.includes(id),
       min: 1,
       width: (budget, viewport) => paneWidth(layout, id, fraction, budget, viewport),
+      // Pushing the divider keeps the left pane in view. Maximize follows the chosen pane.
       accessories: split && id === layout.first[0] && <PanelDivider first={layout.first} fraction={fraction}
-        resize={resize} move={() => moveOut(layout.first[1])} />,
+        resize={resize} move={() => moveOut(layout.first[1], id)} />,
       children: id === "chat" ? chat : renderTool(id)
     }))
   }

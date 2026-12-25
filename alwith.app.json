@@ -4,7 +4,7 @@
   "productName": "Alwith-tia",
   "identifier": "com.example.Alwith-tia",
   "version": "0.1.0",
-  "icon": "assets/icon.svg",
+  "icon": "assets/icons/pink.svg",
   "languages": [
     "en",
     "zh-CN"

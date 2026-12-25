@@ -90,9 +90,10 @@ export function dividerAt(budget: number, x: number, pointerX = x) {
   const min = Math.min(minPanelWidth, Math.floor(budget / 2))
   const max = budget - min
   const show = x >= max
+  const progress = show && min > 0 ? Math.max(0, Math.min(1, (pointerX - max) / (min / 2))) : 0
   return {
     min, max, width: Math.max(min, Math.min(Math.round(x), max)),
-    mask: show ? min / 2 : 0, armed: show && pointerX >= budget - min / 2
+    mask: show ? min / 2 : 0, progress, armed: progress === 1
   }
 }
 

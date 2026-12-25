@@ -9,12 +9,18 @@ import { stageRuntime } from "@alwith/runtime/stage"
 import { $ } from "bun"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs"
 import { join, resolve } from "node:path"
+import { themeIds } from "../src/seasonal-theme"
 
 const root = resolve(import.meta.dirname, "..")
 // A fresh project has no bundle icons yet; tauri::generate_context! needs them before the first build.
 await ensureIcons(root)
 const binaries = join(root, "src-tauri/binaries")
 const resources = join(root, "src-tauri/resources")
+// The native shell embeds these at compile time. Use the same SVGs as the settings previews.
+for (const id of themeIds) {
+  const output = join(resources, "theme-icons", id)
+  await $`bun run tauri icon ${join(root, "assets/icons", id + ".svg")} -o ${output} --png 512`.quiet()
+}
 const licenses = join(resources, "licenses")
 mkdirSync(binaries, { recursive: true })
 mkdirSync(licenses, { recursive: true })
