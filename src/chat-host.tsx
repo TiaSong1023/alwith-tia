@@ -20,7 +20,15 @@ import { client } from "./client"
 import { useTheme } from "./theme"
 
 
-const openLink = (url: string) => void openUrl(url)
+import { browserAvailable } from "./features/browser/availability"
+
+const openLink = (url: string) => {
+  if (browserAvailable && getCurrentWebviewWindow().label === "main" && /^https?:\/\//i.test(url) && URL.canParse(url)) {
+    window.dispatchEvent(new CustomEvent("workspace:open-url", { detail: url }))
+    return
+  }
+  void openUrl(url)
+}
 
 /** The native Find menu item (Cmd/Ctrl+F) opens the conversation's find bar while it is mounted. */
 function subscribeSearch(open: () => void): () => void {

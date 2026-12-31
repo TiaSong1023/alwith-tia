@@ -1,12 +1,13 @@
 {
   "identifier": "workspace",
-  "description": "Project explorer, editor and session device panel",
+  "description": "Project explorer, editor, embedded browser and session device panel",
   "windows": ["main"],
   "permissions": [
     "alwith-fs:default",
     "alwith-fs:workspace-write",
     "alwith-device:default",
     "core:window:allow-destroy",
+    "core:window:allow-set-fullscreen",
     "dialog:allow-message"
   ]
 }

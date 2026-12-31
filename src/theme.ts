@@ -3,6 +3,7 @@
 import { useDesktopTheme } from "@alwith/module-desktop-shell/settings"
 import { initializeDesktopTheme } from "@alwith/module-desktop-shell/theme"
 import "./kitty-theme"
+import "./scrollbars"
 
 initializeDesktopTheme()
 

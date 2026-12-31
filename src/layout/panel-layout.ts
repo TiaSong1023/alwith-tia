@@ -1,4 +1,4 @@
-export const panelIds = ["files", "chat", "device"] as const
+export const panelIds = ["files", "chat", "device", "browser"] as const
 export type PanelId = typeof panelIds[number]
 export type ToolPanel = Exclude<PanelId, "chat">
 export type Layout = {
@@ -75,11 +75,10 @@ export function swapScreens(layout: Layout, source: PanelId, target: PanelId): L
   return withFirst({ ...layout, full: layout.full.map(exchange) }, layout.first.map(exchange))
 }
 
-// Only a single first page has a free slot. All other drops exchange the two slots.
-export function overviewDrop(layout: Layout, from: PanelId, to: PanelId, side: 0 | 1): Layout {
+export function overviewDrop(layout: Layout, from: PanelId, to: PanelId, side?: 0 | 1): Layout {
   if (from === to) return layout
   if (layout.first.includes(from) && layout.first.includes(to)) return swapSplit(layout)
-  if (layout.first.length === 1 && layout.first[0] === to) return shrink(layout, from, side)
+  if (side !== undefined && layout.first.length === 1 && layout.first[0] === to) return shrink(layout, from, side)
   return swapScreens(layout, from, to)
 }
 

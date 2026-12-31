@@ -4,8 +4,7 @@ import app from "../alwith.app.json"
 import { onDesktopMenu, onDesktopNewChat } from "@alwith/module-desktop-shell/native"
 import { ActionCard, ConnectionNotice, ConversationProvider, ConversationView, DraftProjectPicker, drafts, importDraft, ElicitationForm, isFormAction } from "@alwith/module-chat/conversation"
 import { DesktopComposer } from "@alwith/module-chat/desktop"
-import { applyProvidersWhenIdle, codexSettingsBridge, serveSettingsBridge } from "@alwith/module-chat/settings"
-import { emitTo, listen } from "@tauri-apps/api/event"
+import { applyProvidersWhenIdle } from "@alwith/module-chat/settings"
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog"
 import { CollectionHostProvider, CollectionProvider } from "@alwith/module-chat/collections"
 import { type SessionSummary, SessionListProvider } from "@alwith/module-chat/session-list"
@@ -13,13 +12,16 @@ import { useCallback, useEffect, useState } from "react"
 import { useShallow } from "zustand/react/shallow"
 import { useTranslation } from "react-i18next"
 
+import { useCodexAccount } from "./use-codex-account"
 import { useChatHost } from "./chat-host"
 import { client, useClient, useSession, watchRunStates } from "./client"
 import { collections } from "./collections"
 import { providers } from "./providers"
 import { LeadingScreen, type LeadingPage } from "./layout/leading"
 import { Navigation } from "./layout/navigation"
+import { createActivityClient } from "./layout/activity"
 import { usePanels } from "./layout/panels"
+import { revealBrowserQuickChat } from "./features/browser/quick-chat-state"
 import { Shell } from "./layout/shell"
 import { ChatPresence } from "./layout/chat-presence"
 
@@ -28,6 +30,8 @@ const pickFilePaths = async (): Promise<string[]> => (await openFileDialog({ mul
 
 /** The session shown when the webview comes back; the Runtime keeps it alive across reloads. */
 const SESSION_KEY = `${app.identifier}.session`
+const activity = createActivityClient(client)
+if (import.meta.hot) import.meta.hot.dispose(activity.dispose)
 
 if (typeof window !== "undefined") {
   window.addEventListener("error", (event) => console.error("[window error]", event.message, event.error?.stack))
@@ -124,8 +128,7 @@ export function App() {
     }
   }, [show])
 
-  // The settings window shows the Codex account and signs in or out through this window's connection.
-  useEffect(() => serveSettingsBridge(codexSettingsBridge(client), { listen, emitTo }), [])
+  const quota = useCodexAccount()
 
   // A new chat is a draft until its first message, as in U: it runs in the Runtime's quick-chat
   // directory or the chosen project, and an empty draft is discarded when another replaces it.
@@ -174,6 +177,10 @@ export function App() {
 
   async function select(row: SessionSummary) {
     try {
+      if (revealBrowserQuickChat(row.sessionId)) {
+        panels.showBrowser()
+        return
+      }
       if (client.state.draftSessions[row.sessionId] !== "main") await client.discardDraft("main")
       await client.open(row.sessionId, row.cwd)
       show(row.sessionId)
@@ -197,12 +204,12 @@ export function App() {
   const header = <DesktopHeader title={session ? (session.title ?? t("untitled")) : null} status={status} error={error ?? connectionError}>{panels.chatAction}</DesktopHeader>
 
   return (
-    <SessionListProvider host={host} client={client}>
+    <SessionListProvider host={host} client={activity.sidebar}>
       <CollectionHostProvider host={{ emojibaseUrl: "/emojibase" }}>
       <CollectionProvider store={collections}>
       <Shell
         leading={<LeadingScreen page={leadingPage} onPageChange={setLeadingPage} cwd={session?.cwd ?? null} />}
-        navigation={<Navigation selectedId={selected} screen={screen} leadingPage={leadingPage} onOpenPlugins={() => { setLeadingPage("plugins"); setScreen("leading") }} onSwitchScreen={() => setScreen(screen === "main" ? "leading" : "main")} onNew={() => void newChat()} onNewInCollection={(collectionId) => void newChat(undefined, collectionId)} onSelect={(row) => void select(row)} onSettings={() => { void openDesktopSettings(t("settings")).catch(report) }} />}
+        navigation={<Navigation quota={connection === "ready" ? quota : null} selectedId={screen === "main" && chatVisible ? selected : null} screen={screen} leadingPage={leadingPage} onOpenPlugins={() => { setLeadingPage("plugins"); setScreen("leading") }} onSwitchScreen={() => setScreen(screen === "main" ? "leading" : "main")} onNew={() => void newChat()} onNewInCollection={(collectionId) => void newChat(undefined, collectionId)} onSelect={(row) => void select(row)} onSettings={() => { void openDesktopSettings(t("settings")).catch(report) }} />}
         toolbar={panels.toolbar}
         paneOrder={panels.paneOrder}
         statusBar={panels.statusBar}

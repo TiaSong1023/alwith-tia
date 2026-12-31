@@ -1,19 +1,43 @@
 [scenario]
-name = "Panel layout (open a project workspace and simulator before running)"
+name = "Panel layout (open a project workspace and simulator, with all menu items enabled)"
 fail_fast = true
 
 [[step]]
 name = "One instance per tool, including a unified file workspace"
 action = "eval"
 script = """
-(() => {
+(async () => {
   for (const id of ['chat', 'files', 'device']) {
     const nodes = document.querySelectorAll('.main-screen-pane[data-screen-panel="' + id + '"]');
     if (nodes.length !== 1 || nodes[0].offsetWidth === 0) throw new Error('Missing or duplicate panel ' + id);
   }
   const files = document.querySelector('[data-screen-panel="files"]');
   const toolbar = document.querySelector('.panel-switcher');
-  if (toolbar.querySelectorAll('.lucide-folder-tree').length !== 1 || toolbar.querySelector('.lucide-panels-top-left')) throw new Error('Expected only the file tree shortcut for the workspace');
+  const deviceMenu = document.querySelector('[data-device-menubar]');
+  if (!deviceMenu?.querySelector('.panel-actions')) throw new Error('Missing simulator panel controls');
+  for (const trigger of document.querySelectorAll('.panel-actions > button, .panel-zoom, .file-workspace-panel button.alwith-tab-action:not(.alwith-workspace-new-tab)')) {
+    if (!trigger.ariaLabel || !trigger.hasAttribute('title') || (trigger.title && trigger.title !== trigger.ariaLabel)) {
+      throw new Error('Missing toolbar hint for ' + trigger.ariaLabel);
+    }
+  }
+  const trigger = toolbar?.querySelector('button[aria-haspopup="menu"]');
+  if (!trigger?.querySelector('.lucide-ellipsis') || toolbar.querySelectorAll('button').length !== 1) throw new Error('Expected only the overflow button');
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  trigger.click();
+  try {
+    await frame();
+    await frame();
+    const menu = document.getElementById(trigger.getAttribute('aria-controls'));
+    const items = menu?.querySelectorAll('[role=menuitem]');
+    const icons = ['smartphone', 'folder-tree'];
+    if (navigator.platform.startsWith('Mac')) icons.unshift('globe');
+    if (items?.length !== icons.length || icons.some((icon, index) => !items[index].querySelector('.lucide-' + icon))) {
+      throw new Error('Unexpected panel menu items');
+    }
+  } finally {
+    if (trigger.getAttribute('aria-expanded') === 'true') trigger.click();
+    await frame();
+  }
   if (!files.querySelector('.workspace-editor-column') || !files.querySelector('.file-workspace-tree')) throw new Error('Missing tree or editor');
   return 'PASS';
 })()
@@ -51,44 +75,206 @@ script = """
   const split = document.querySelectorAll('.main-screen-pane[data-atlas-collapsed=false]').length > document.querySelector('[data-atlas-page-dots]').childElementCount;
   if (document.querySelectorAll('.panel-divider').length !== Number(split)) throw new Error('Unexpected divider count');
   if (document.querySelectorAll('.desktop-shell-pane-grip').length !== (split ? 2 : 0)) throw new Error('Unexpected drag handles');
+  const dividers = document.querySelectorAll('.panel-divider, .desktop-shell-divider, .file-workspace-panel .sash-vertical, [data-device-logs] > [role=separator]');
+  for (const divider of dividers) {
+    const horizontal = divider.ariaOrientation === 'horizontal';
+    const size = horizontal ? 'height' : 'width';
+    const line = getComputedStyle(divider, divider.matches('.sash-vertical') ? '::before' : '::after');
+    if (line[size] !== '4px' || getComputedStyle(divider)[size] !== (horizontal ? '8px' : '20px')) {
+      throw new Error('Unexpected divider or hit area size for ' + divider.className);
+    }
+  }
   return 'PASS';
 })()
 """
 
 [[step]]
-name = "Overview previews real panes, excludes leading and cancels without leaving overview"
+name = "Overview offers an in-place layout overlay on a single first screen without shifting any pane"
 action = "eval"
 script = """
-(() => {
+(async () => {
+  // A background WebView may suspend animation frames. Observe React's actual commit.
+  const waitFor = (ready, message) => new Promise((resolve, reject) => {
+    const check = () => {
+      if (!ready()) return;
+      observer.disconnect();
+      clearTimeout(timer);
+      resolve();
+    };
+    const observer = new MutationObserver(check);
+    const timer = setTimeout(() => { observer.disconnect(); reject(new Error(message)); }, 2000);
+    observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ['data-drop', 'data-active', 'data-selected'] });
+    check();
+  });
   const inOverview = () => !!document.querySelector('[data-atlas-overview-overlay]');
   const toggle = () => document.querySelector('.main-window-statusbar').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
   const wasOpen = inOverview();
   if (!wasOpen) toggle();
   const panes = [...document.querySelectorAll('.main-screen-pane[data-atlas-collapsed=false]')];
   const button = pane => document.querySelector('[data-atlas-overview-target="' + pane.dataset.screenPanel + '"]');
-  const source = button(panes[2]), target = button(panes[0]);
-  if (!source || !target) throw new Error('Missing overview thumbnails');
-  const send = (type, node) => {
+  const find = selector => document.querySelector(selector);
+  const split = !!find('.panel-divider');
+  const cancel = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  const checkHints = mode => {
+    const row = find('.overview-footnote');
+    if (row.querySelectorAll('strong').length !== 2 ||
+        row.querySelectorAll('.overview-hint-divider').length !== 1 ||
+        !!row.querySelector('.overview-cancel') !== (mode === 'selected') ||
+        row.textContent.includes('Esc') !== (mode !== 'idle')) {
+      throw new Error('Incorrect overview hints for ' + mode);
+    }
+  };
+  const geometry = () => JSON.stringify(panes.map(p => p.querySelector('.main-screen-pane-body').getBoundingClientRect()));
+  const send = (type, node, fraction = .5, row = .25) => {
     const r = node.getBoundingClientRect();
-    source.dispatchEvent(new PointerEvent(type, {
-      pointerId: 43, bubbles: true, cancelable: true, clientX: r.left + r.width * .2, clientY: r.top + r.height * .7
+    button(panes[2]).dispatchEvent(new PointerEvent(type, {
+      pointerId: 43, bubbles: true, cancelable: true, clientX: r.left + r.width * fraction, clientY: r.top + r.height * row
     }));
   };
   try {
-    // A mouse press shifts focus away from the first overview button.
-    target.focus({ preventScroll: true });
+    await waitFor(() => find('.overview-footnote'), 'Missing overview hints');
+    checkHints('idle');
+    const source = button(panes[2]), target = button(panes[0]);
+    if (!source || !target || !source.ariaLabel || !target.ariaLabel) throw new Error('Missing accessible overview thumbnails');
+    if (find('.overview-options, .overview-undo, .overview-shelf')) throw new Error('Unexpected layout buttons');
+    if (document.querySelectorAll('.overview-captions span').length !== (split ? 2 : 3)) throw new Error('Expected one caption per screen');
+    const before = geometry();
     send('pointerdown', source);
     source.focus({ preventScroll: true });
-    send('pointermove', document.querySelector('[data-atlas-overview-target="leading"]'));
-    if (document.querySelector('[data-previewing]')) throw new Error('Leading accepted a drop');
-    send('pointermove', target);
-    const mark = document.querySelector('.panel-divider') ? 'over' : 'start';
-    if (target.dataset.drop !== mark || document.querySelectorAll('[data-previewing]').length !== 2) throw new Error('Missing drop preview');
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    if (!inOverview() || document.querySelector('[data-previewing], [data-atlas-overview-target][data-drop]')) throw new Error('Escape should only cancel the preview');
+    const leading = find('[data-atlas-overview-target="leading"]');
+    send('pointermove', leading);
+    await waitFor(() => find('.overview-carry') && find('.overview-fixed-hint'), 'Missing fixed screen feedback');
+    const fixed = leading.getBoundingClientRect();
+    const badge = find('.overview-carry').getBoundingClientRect();
+    if (badge.left < fixed.right && badge.right > fixed.left) throw new Error('Drag badge entered the fixed screen');
+    if (getComputedStyle(find('[data-atlas-overview-overlay]')).cursor !== 'not-allowed') throw new Error('Missing fixed screen cursor');
+    checkHints('drag');
+    if (find('.overview-outline[data-drop=over], .overview-options')) throw new Error('Leading accepted a drop');
+    const headingTop = find('.overview-readout strong').getBoundingClientRect().top;
+    const accent = getComputedStyle(find('.overview-carry')).color;
+    const checkSource = () => {
+      const outline = find('.overview-outline[data-drop=source]');
+      const sourceBox = button(panes[2]).getBoundingClientRect();
+      const primary = getComputedStyle(outline, '::after');
+      if (Math.abs(outline.getBoundingClientRect().left - sourceBox.left) > 1 ||
+          primary.borderStyle !== 'dashed' || primary.borderColor !== accent ||
+          primary.backgroundColor === 'rgba(0, 0, 0, 0)') {
+        throw new Error('The panel being moved should carry the accent and tint');
+      }
+      return primary;
+    };
+    checkSource();
+    const expectPreview = async mark => {
+      const selector = mark === 'over' ? '.overview-outline[data-drop=over]' :
+        '.overview-options button[data-active=true][data-choice=' + mark + ']';
+      await waitFor(() => find(selector), 'Missing ' + mark + ' preview');
+      if (find('.overview-fixed-hint')) throw new Error('Fixed screen hint remained over a valid target');
+      checkHints('drop');
+      if (geometry() !== before) throw new Error('Preview changed actual layout');
+      const heading = find('.overview-readout > strong:only-child');
+      if (!heading?.textContent.trim() || Math.abs(heading.getBoundingClientRect().top - headingTop) > 1) {
+        throw new Error('Expected a stationary heading without a layout thumbnail or screen count');
+      }
+      const moving = heading.querySelector('[data-moving=true]');
+      if (!moving?.textContent.includes(source.ariaLabel) || getComputedStyle(moving).color !== accent ||
+          getComputedStyle(heading).color === accent) throw new Error('Only the source name should use the panel accent');
+      if (find('[data-atlas-page-dots]').childElementCount !== (split ? 2 : 3)) throw new Error('Live page count changed early');
+      const primary = checkSource();
+      if (mark === 'over') {
+        const secondary = getComputedStyle(find(selector), '::after');
+        const ctx = new OffscreenCanvas(3, 1).getContext('2d');
+        // Check neutrality on an opaque pixel to avoid amplifying rounding at low alpha.
+        ctx.fillRect(2, 0, 1, 1);
+        ctx.fillStyle = primary.backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        ctx.fillStyle = secondary.backgroundColor;
+        ctx.fillRect(1, 0, 2, 1);
+        const [, , , sourceAlpha, , , , alpha, r, g, b] = ctx.getImageData(0, 0, 3, 1).data;
+        if (secondary.borderStyle !== primary.borderStyle || secondary.borderWidth !== primary.borderWidth ||
+            secondary.borderRadius !== primary.borderRadius) {
+          throw new Error('Expected matching dashed outlines on both panels');
+        }
+        if (find('.overview-options') || secondary.borderColor === accent ||
+            !alpha || alpha !== sourceAlpha || Math.max(r, g, b) - Math.min(r, g, b) > 1) {
+          throw new Error('Expected a gray destination tint matching the source opacity');
+        }
+      }
+    };
+    if (find('.overview-options')) throw new Error('Floating choices appeared before entering screen one');
+    for (const x of [.98, .5, .02]) {
+      send('pointermove', target, x);
+      await expectPreview(split ? 'over' : 'swap');
+    }
+    if (!split) {
+      const mask = find('.overview-options');
+      const blurred = panes.map(p => getComputedStyle(p.querySelector('.main-screen-pane-body')).filter.includes('blur'));
+      if (!blurred[0] || blurred.slice(1).some(Boolean)) throw new Error('Only the first screen should blur');
+      const [whole, start, end] = [...mask.querySelectorAll('button')].map(b => b.getBoundingClientRect());
+      if (!end || whole.width < start.width * 1.8 || whole.bottom > start.top || start.top !== end.top ||
+          Math.abs(mask.offsetWidth - target.offsetWidth) > 1 || Math.abs(mask.offsetHeight - target.offsetHeight) > 1) {
+        throw new Error('Expected two rows confined to screen one');
+      }
+      for (const [x, mark] of [[.75, 'end'], [.25, 'start']]) {
+        send('pointermove', target, x, .75);
+        await expectPreview(mark);
+      }
+      send('pointermove', button(panes[1]), .85, .85);
+      await expectPreview('over');
+      send('pointermove', target, .98);
+      await expectPreview('swap');
+    }
+    cancel();
+    await waitFor(() => !find('.overview-motion'), 'Drag still active after Escape');
+    send('pointerdown', source);
+    send('pointermove', leading);
+    await waitFor(() => find('.overview-fixed-hint'), 'Missing fixed screen hint');
+    send('pointerup', leading);
+    await waitFor(() => !find('.overview-motion'), 'Drag still active after invalid drop');
+    if (!inOverview() || geometry() !== before) throw new Error('Fixed screen drop changed the layout');
+    button(panes[2]).click();
+    await waitFor(() => find('.overview-motion[data-selected=true]'), 'Missing click-to-move mode');
+    leading.click();
+    if (!inOverview() || !find('.overview-motion[data-selected=true]')) throw new Error('Fixed screen interrupted selection');
+    checkHints('selected');
+    find('.overview-cancel').click();
+    await waitFor(() => !find('.overview-motion'), 'Clicking cancel did not end selection');
+    checkHints('idle');
+    button(panes[2]).click();
+    await waitFor(() => find('.overview-motion[data-selected=true]'), 'Could not reselect after cancel');
+    if (find('.overview-carry') || !!find('.overview-options') === split) throw new Error('Incorrect click-to-move state');
+    checkSource();
+    send('pointerdown', button(panes[2]));
+    send('pointermove', button(panes[0]));
+    await waitFor(() => find('.overview-carry'), 'Could not drag a selected panel');
+    await expectPreview(split ? 'over' : 'swap');
+    cancel();
+    await waitFor(() => !find('.overview-motion'), 'Selection still active after Escape');
+    if (!inOverview() || geometry() !== before) throw new Error('Cancel must preserve the overview and the layout');
   } finally {
-    send('pointercancel', source);
+    if (find('.overview-motion')) cancel();
     if (!wasOpen && inOverview()) toggle();
+  }
+  return 'PASS';
+})()
+"""
+
+[[step]]
+name = "Returning to the first page lights its dot immediately, even with a pinned sidebar"
+action = "eval"
+script = """
+(() => {
+  const dots = document.querySelector('[data-atlas-page-dots]');
+  const original = dots.querySelector('[aria-current="page"]');
+  if (!original || dots.childElementCount < 2) throw new Error('Expected multiple workspace pages');
+  try {
+    // Check before settle so an animation-end correction cannot hide a missing dot.
+    for (const button of [dots.lastElementChild, dots.firstElementChild]) {
+      button.click();
+      const current = dots.querySelectorAll('[aria-current="page"]');
+      if (current.length !== 1 || current[0] !== button) throw new Error('Lost selection on ' + button.ariaLabel);
+    }
+  } finally {
+    if (!original.hasAttribute('aria-current')) original.click();
   }
   return 'PASS';
 })()

@@ -7,6 +7,7 @@ import { App } from "./App"
 import { AuthGate } from "./auth/auth-gate"
 import { initPlatformAuth } from "./auth/store"
 import { Toaster } from "./toaster"
+import { AppTooltips } from "./tooltips"
 import "./i18n"
 import "./index.css"
 import "./theme"
@@ -17,9 +18,11 @@ void initPlatformAuth()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <AuthGate>
-      <App />
-    </AuthGate>
+    <AppTooltips>
+      <AuthGate>
+        <App />
+      </AuthGate>
+    </AppTooltips>
     <Toaster position="bottom-right" />
   </StrictMode>
 )

@@ -1,0 +1,189 @@
+/* Neutral scrollbars, distinct from accent-colored pane dividers. */
+:root, .plugins-page, .toolbox-detail, .toolbox-surface {
+  --app-scrollbar-size: 6px;
+  --app-scrollbar-edge-gap: 4px;
+  --app-scrollbar-track-size: calc(var(--app-scrollbar-size) + 2 * var(--app-scrollbar-edge-gap));
+  --app-scrollbar-min: 32px;
+  --app-scrollbar-thumb: light-dark(rgb(0 0 0 / 24%), rgb(255 255 255 / 26%));
+  --app-scrollbar-near: light-dark(rgb(0 0 0 / 36%), rgb(255 255 255 / 38%));
+  --app-scrollbar-thumb-hover: light-dark(rgb(0 0 0 / 48%), rgb(255 255 255 / 50%));
+  --app-scrollbar-held: light-dark(rgb(0 0 0 / 60%), rgb(255 255 255 / 62%));
+}
+
+/* Base UI mounts a track only on overflow. Keep the native viewport hidden. */
+[data-slot=scroll-area] > [data-slot=scroll-area-scrollbar] {
+  display: flex;
+  background: transparent;
+  border: none;
+  opacity: 1;
+  transition: none;
+}
+[data-slot=scroll-area-scrollbar][data-orientation=vertical] {
+  width: var(--app-scrollbar-track-size);
+  padding: var(--app-scrollbar-edge-gap) 0;
+}
+[data-slot=scroll-area-scrollbar][data-orientation=horizontal] {
+  height: var(--app-scrollbar-track-size);
+  padding: 0 var(--app-scrollbar-edge-gap);
+}
+[data-slot=scroll-area] > [data-slot=scroll-area-scrollbar] > [data-slot=scroll-area-thumb] {
+  border-radius: 999px;
+  background: var(--app-scrollbar-thumb);
+  /* The plugin catalog sets a background shorthand on hover and drag. */
+  background-clip: padding-box !important;
+  transition: background-color 120ms ease;
+}
+[data-slot=scroll-area-scrollbar][data-orientation=vertical] > [data-slot=scroll-area-thumb] {
+  border-inline: var(--app-scrollbar-edge-gap) solid transparent;
+  min-height: min(var(--app-scrollbar-min), 100%);
+  translate: 0 calc(min(0px, var(--scroll-area-thumb-height) - var(--app-scrollbar-min)) * var(--scroll-progress, 0));
+}
+[data-slot=scroll-area-scrollbar][data-orientation=horizontal] > [data-slot=scroll-area-thumb] {
+  border-block: var(--app-scrollbar-edge-gap) solid transparent;
+}
+[data-slot=scroll-area]:is(:hover, :focus-within, [data-app-scrolling]) > [data-slot=scroll-area-scrollbar] > [data-slot=scroll-area-thumb] {
+  background-color: var(--app-scrollbar-near);
+  transition-duration: 100ms;
+}
+[data-slot=scroll-area] > [data-slot=scroll-area-scrollbar]:hover > [data-slot=scroll-area-thumb] {
+  background-color: var(--app-scrollbar-thumb-hover);
+}
+[data-slot=scroll-area] > [data-slot=scroll-area-scrollbar]:is(:active, [data-dragging]) > [data-slot=scroll-area-thumb] {
+  background-color: var(--app-scrollbar-held);
+  transition: none;
+}
+.session-list-scroll { padding-inline-end: var(--app-scrollbar-track-size); }
+.session-list-scroll .desktop-shell-navigation-list { overflow-x: hidden; }
+/* Atlas already leaves 3px on each side of the panel gap. Keep the full
+   drag target on the list side and round the visible 6px inside the border. */
+.session-list-scroll > [data-slot=scroll-area-scrollbar][data-orientation=vertical] > [data-slot=scroll-area-thumb] {
+  --inset: calc(var(--app-scrollbar-track-size) - var(--app-scrollbar-size));
+  --cap: calc(var(--app-scrollbar-size) / 2);
+  border-inline-width: var(--inset) 0;
+  border-radius: var(--cap);
+  border-start-start-radius: calc(var(--inset) + var(--cap)) var(--cap);
+  border-end-start-radius: calc(var(--inset) + var(--cap)) var(--cap);
+}
+/* Keep the draggable grip clear of the neighbouring resize handle. */
+.main-screen-pane:has(> .panel-divider) .alwith-tree-rows,
+.file-workspace-panel:has(.sash-vertical:not(.sash-disabled)) .file-workspace-editor {
+  margin-inline-end: calc(var(--divider-hit-width) / 2);
+}
+
+/* Standard scrollbar properties override WebKit pseudo-elements when non-auto. */
+:is(.alwith-tree-rows, .alwith-editor-content, .alwith-editor-text, .codex-markdown-table-scroller,
+    .codex-composer-surface textarea, .codex-composer-surface [data-chat-input]) {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.codex-composer-surface :is(textarea, [data-chat-input])::-webkit-scrollbar { display: block; }
+
+/* Browser scroll containers in the app, including device menus, logs and previews. */
+:root :not([data-slot=scroll-area-viewport])::-webkit-scrollbar {
+  width: var(--app-scrollbar-track-size);
+  height: var(--app-scrollbar-track-size);
+  background: transparent;
+}
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+:root :not([data-slot=scroll-area-viewport])::-webkit-scrollbar-thumb {
+  background: var(--app-scrollbar-thumb);
+  background-clip: padding-box;
+  border: var(--app-scrollbar-edge-gap) solid transparent;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:vertical { min-height: calc(var(--app-scrollbar-min) + 2 * var(--app-scrollbar-edge-gap)); }
+::-webkit-scrollbar-thumb:horizontal { min-width: calc(var(--app-scrollbar-min) + 2 * var(--app-scrollbar-edge-gap)); }
+:root :is(:hover, :focus-within, [data-app-scrolling]):not([data-slot=scroll-area-viewport])::-webkit-scrollbar-thumb {
+  background-color: var(--app-scrollbar-near);
+}
+:root :not([data-slot=scroll-area-viewport])::-webkit-scrollbar-thumb:hover {
+  background-color: var(--app-scrollbar-thumb-hover);
+}
+:root :not([data-slot=scroll-area-viewport])::-webkit-scrollbar-thumb:active {
+  background-color: var(--app-scrollbar-held);
+}
+
+/* Monaco draws its own sliders, with track dimensions supplied by the editor. */
+.monaco-editor .monaco-scrollable-element > .scrollbar {
+  --vscode-scrollbar-background: transparent;
+  --vscode-scrollbarSlider-background: var(--app-scrollbar-thumb);
+  --vscode-scrollbarSlider-hoverBackground: var(--app-scrollbar-thumb-hover);
+  --vscode-scrollbarSlider-activeBackground: var(--app-scrollbar-held);
+}
+.monaco-editor:is(:hover, :focus-within) .monaco-scrollable-element > .scrollbar {
+  --vscode-scrollbarSlider-background: var(--app-scrollbar-near);
+}
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider { border-radius: 999px; }
+
+/* Leave the full height of a toolbar button available above the horizontal track. */
+[data-device-panel] {
+  min-width: 0;
+  container: device-panel / inline-size;
+}
+[data-device-menubar] {
+  height: auto;
+  min-height: 40px;
+  padding-block: 3px;
+  overflow-y: hidden;
+}
+[data-device-menubar] > button:first-of-type {
+  flex-shrink: 1;
+  min-width: 84px;
+}
+@container device-panel (max-width: 415px) {
+  [data-device-menubar] { gap: 0; padding-inline: 4px; }
+  [data-device-menubar] > button { padding-inline: 5px; gap: 2px; font-size: 12px; }
+  [data-device-menubar] > button:not(:first-of-type) > .lucide-chevron-down { display: none; }
+  [data-device-panel] > :last-child > .inline-flex > button { width: clamp(24px, 11cqw, 32px); }
+}
+@container device-panel (max-width: 275px) {
+  [data-device-menubar] > button { padding-inline: 2px; }
+  [data-device-menubar] > button:first-of-type { min-width: 60px; }
+  [data-device-panel] > :last-child > .inline-flex { max-width: 100%; overflow: auto hidden; }
+}
+:is([data-device-attach-screen], [data-device-consent-screen]) {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+:is([data-device-attach-screen], [data-device-consent-screen]) > .overflow-y-auto {
+  overflow-x: hidden;
+  padding-inline: min(5cqw, 20px);
+}
+@container (max-width: 255px) {
+  :is([data-device-attach-screen], [data-device-consent-screen]) > div {
+    padding-inline: 4cqw;
+    font-size: 12px;
+  }
+  :is([data-device-attach-screen], [data-device-consent-screen]) h2 { font-size: clamp(14px, 8cqw, 20px); }
+  [data-device-attach-screen] .bg-muted { padding: 8px; gap: 6px; }
+  [data-device-attach-screen] [data-slot=button-group] button {
+    min-width: 0;
+    padding-inline: 5px;
+    font-size: 12px;
+    white-space: normal;
+  }
+}
+@container (max-width: 175px) {
+  :is([data-device-attach-screen], [data-device-consent-screen]) > .overflow-y-auto {
+    padding-top: 10%;
+    padding-bottom: 8px;
+  }
+  [data-device-attach-screen] > .overflow-y-auto > :is(p, div) {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  [data-device-attach-screen] > div:last-child { padding-bottom: 12px; }
+  [data-device-attach-screen] > div:last-child > p { margin-block: 5px; font-size: 10px; }
+}
+@media (forced-colors: active) {
+  :root, .plugins-page, .toolbox-detail, .toolbox-surface {
+    --app-scrollbar-thumb: CanvasText;
+    --app-scrollbar-near: CanvasText;
+    --app-scrollbar-thumb-hover: Highlight;
+    --app-scrollbar-held: Highlight;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot=scroll-area] [data-slot=scroll-area-scrollbar] > [data-slot=scroll-area-thumb] { transition: none; }
+}

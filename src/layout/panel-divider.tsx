@@ -1,8 +1,8 @@
 import { useDesktopCanvas } from "@alwith/module-desktop-shell/react"
-import { ChevronRight } from "lucide-react"
 import { useEffect, useRef, useState, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { dividerAt, type PanelId } from "./panel-layout"
+import { createPushTimeline } from "./push-progress"
 import { useKittyTheme } from "../kitty-theme"
 
 type Props = {
@@ -27,9 +27,11 @@ export function PanelDivider({ first, fraction, resize, move }: Props) {
     const bounds = event.currentTarget.getBoundingClientRect()
     const origin = bounds.left + bounds.width / 2 - width
     const controller = new AbortController()
+    const timeline = createPushTimeline(event.currentTarget)
     const options = { signal: controller.signal }
-    function end() {
+    function end(commit = false) {
       controller.abort()
+      timeline.finish(commit)
       stop.current = null
       setDrag(null)
     }
@@ -40,7 +42,12 @@ export function PanelDivider({ first, fraction, resize, move }: Props) {
     function update(e: globalThis.PointerEvent) {
       // Keep the grab offset while resizing, but use the pointer itself for the drop zone.
       const position = dividerAt(budget, width + (e.clientX - startX), e.clientX - origin)
-      if (e.clientY < bounds.top || e.clientY > bounds.bottom || e.clientX > origin + budget) position.armed = false
+      const inside = e.clientY >= bounds.top && e.clientY <= bounds.bottom && e.clientX <= origin + budget
+      if (!inside) {
+        position.armed = false
+        position.progress = 0
+      }
+      timeline.sample(inside && position.mask ? position.progress : null)
       setDrag(position)
       resize(position.width / budget)
       return position
@@ -51,10 +58,10 @@ export function PanelDivider({ first, fraction, resize, move }: Props) {
     window.addEventListener("pointerup", e => {
       if (e.pointerId !== pointerId) return
       const { armed } = update(e)
-      end()
+      end(armed)
       if (armed) move()
     }, options)
-    window.addEventListener("pointercancel", cancel, options)
+    window.addEventListener("pointercancel", e => { if (e.pointerId === pointerId) cancel() }, options)
     window.addEventListener("blur", cancel, options)
     window.addEventListener("keydown", e => { if (e.key === "Escape") cancel() }, options)
     if (event.nativeEvent.isTrusted) {
@@ -76,9 +83,6 @@ export function PanelDivider({ first, fraction, resize, move }: Props) {
       style={{ width: drag.mask, left: `calc(100% + ${drag.mask}px)` }}>
       <div className="push-hint">
         <img src={icon} alt="" draggable={false} />
-        <div className="push-track" aria-hidden="true">
-          <span style={{width: `${drag.progress * 100}%`}}><ChevronRight size={16} strokeWidth={3} /></span>
-        </div>
         <span>{t(drag.armed ? "kitty.release" : "moveNext")}</span>
       </div>
     </div>}

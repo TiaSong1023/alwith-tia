@@ -1,8 +1,8 @@
-use tauri::{Manager, WebviewWindow};
+use tauri::{Manager, Webview};
 
 // Only bundled artwork is accepted. The webview never supplies image data or paths.
 #[tauri::command]
-pub async fn set_theme_icon(window: WebviewWindow, theme: String) -> Result<(), String> {
+pub async fn set_theme_icon(window: Webview, theme: String) -> Result<(), String> {
     if !matches!(window.label(), "main" | "settings") {
         return Err("Unexpected theme source".into());
     }

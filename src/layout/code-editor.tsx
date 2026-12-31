@@ -27,5 +27,11 @@ export default function CodeEditor({ controller, ...props }: TextEditorProps & {
     setEngine(instance)
     return () => instance.dispose()
   }, [controller])
-  return engine ? <engine.Editor {...props} theme={theme} /> : null
+  return engine ? <engine.Editor {...props} theme={theme} options={{
+    scrollbar: {
+      vertical: "visible", horizontal: "visible",
+      verticalScrollbarSize: 14, horizontalScrollbarSize: 14,
+      verticalSliderSize: 6, horizontalSliderSize: 6, useShadows: false
+    }
+  }} /> : null
 }

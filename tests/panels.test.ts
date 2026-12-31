@@ -6,6 +6,7 @@ import {
   canSwap, closePanel, dividerAt, enlarge, openPanel, overviewDrop, panels, paneWidth, readLayout, shrink, swapScreens, swapSplit,
   type Layout, type PanelId
 } from "../src/layout/panel-layout"
+import { canSplitFirst, carryX, containsPoint, overviewTarget, panelDestination } from "../src/layout/overview-placement"
 
 const start = readLayout(null)
 const split = openPanel(start, "files")
@@ -71,7 +72,71 @@ test("overview swaps either half with another panel without changing the page co
   expect(overviewDrop(tools, "chat", "device", 1)).toEqual(three)
 })
 
-test("overview only splits a vacant first screen and selects the hovered side", () => {
+test("overview exchanges whole screens by default, including when targeting the first screen", () => {
+  const single = enlarge(three, "chat")
+  const swapped = overviewDrop(single, "chat", "files")
+  expect(swapped).toEqual({ first: ["chat"], full: ["files", "device"], chatSide: 1 })
+  expect(overviewDrop(swapped, "files", "chat")).toEqual(single)
+  expect(overviewDrop(single, "device", "files")).toEqual({ first: ["device"], full: ["chat", "files"], chatSide: 1 })
+  expect(overviewDrop(single, "files", "chat")).toEqual(swapped)
+  expect(overviewDrop(single, "device", "chat").full).toEqual(["device", "chat"])
+})
+
+test("overview headings follow the moving panel to the resulting screen and physical side", () => {
+  const single = enlarge(three, "chat")
+  const destination = (layout: Layout, from: PanelId, to: PanelId, side?: 0 | 1, rtl = false) =>
+    panelDestination(overviewDrop(layout, from, to, side), from, rtl)
+  expect(destination(single, "device", "files")).toEqual({ screen: 1, side: undefined })
+  expect(destination(single, "device", "chat")).toEqual({ screen: 2, side: undefined })
+  expect(destination(single, "files", "device")).toEqual({ screen: 3, side: undefined })
+  expect(destination(three, "files", "device")).toEqual({ screen: 2, side: undefined })
+  expect(destination(three, "files", "chat")).toEqual({ screen: 1, side: "right" })
+  expect(destination(three, "chat", "files")).toEqual({ screen: 1, side: "left" })
+  for (const rtl of [false, true]) {
+    for (const side of [0, 1] as const) {
+      const position = { screen: 1, side: (side === 1) !== rtl ? "right" : "left" }
+      expect(destination(single, "device", "files", side, rtl)).toEqual(position)
+      expect(destination(three, "device", three.first[side], undefined, rtl)).toEqual(position)
+    }
+  }
+})
+
+test("the badge stops inside the workspace without turning a fixed-screen release into a drop", () => {
+  const first = { left: 300, top: 50, width: 300, height: 200 }
+  for (const rtl of [false, true]) {
+    const leading = { ...first, left: rtl ? 600 : 0 }
+    const x = leading.left + 150
+    expect(containsPoint(leading, x, 50)).toBe(true)
+    expect(containsPoint(leading, x, 250)).toBe(false)
+    expect(containsPoint(first, carryX(first, rtl, x, 900), 100)).toBe(true)
+    expect(overviewTarget([{ id: "files", box: first }], "chat", true, rtl, x, 100)).toBeUndefined()
+    expect(carryX(first, rtl, 450, 900)).toBe(rtl ? 435 : 465)
+  }
+})
+
+test("overview offers a full-width swap row above two half-width splits inside screen one", () => {
+  const single = enlarge(three, "chat")
+  const first = { left: 100, top: 50, width: 300, height: 200 }
+  const slots = panels(single).map((id, index) => ({ id, box: { ...first, left: 100 + index * 300 } }))
+  const hit = (x: number, y: number, rtl = false) => overviewTarget(slots, "chat", canSplitFirst(single, "chat"), rtl, x, y)
+  for (const x of [399, 330, 250, 120, 100]) expect(hit(x, 153)).toEqual({ target: "files" })
+  expect(hit(100, 154)).toEqual({ target: "files", side: 0 })
+  expect(hit(250, 154)).toEqual({ target: "files", side: 1 })
+  expect(hit(399, 249, true)).toEqual({ target: "files", side: 0 })
+  expect(hit(249, 249, true)).toEqual({ target: "files", side: 1 })
+  expect(hit(200, 250)).toBeUndefined()
+  expect(hit(440, 120)).toBeUndefined()
+  expect(hit(820, 240)).toEqual({ target: "device" })
+  expect(canSplitFirst(three, "device")).toBe(false)
+  expect(canSplitFirst(single, "files")).toBe(false)
+  expect(overviewTarget(slots, "chat", false, false, 375, 238)).toEqual({ target: "files" })
+})
+
+test("only an explicit side on a single first screen merges pages", () => {
+  const two = enlarge(split, "chat")
+  expect(overviewDrop(two, "chat", "files")).toEqual({ first: ["chat"], full: ["files"], chatSide: 1 })
+  expect(overviewDrop(two, "chat", "files", 1)).toEqual(split)
+  expect(overviewDrop(two, "chat", "files", 0)).toEqual(swapSplit(split))
   const single = enlarge(three, "chat")
   expect(overviewDrop(single, "chat", "files", 0)).toEqual(swapSplit(three))
   expect(overviewDrop(single, "chat", "files", 1)).toEqual(three)

@@ -1,163 +1,247 @@
-import { FolderTree, MessageSquare, Smartphone } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { overviewDrop, panels, type Layout, type PanelId } from "./panel-layout"
+import { canSplitFirst, carryX, containsPoint, overviewTarget, type Drop, type Slot } from "./overview-placement"
+import { OverviewHint, Preview, type OverviewPreview, type Placement } from "./overview-preview"
 
-const icons = { chat: MessageSquare, device: Smartphone, files: FolderTree }
+type Props = { layout: Layout; onDrop: (next: Layout) => void }
+type Press = { pointer: number; x: number; y: number; source: PanelId; overlay: HTMLElement }
 
-type Slot = {
-  id: PanelId
-  button: HTMLElement
-  pane: HTMLElement
-  bounds: DOMRect
-}
-type Drag = {
-  pointerId: number
-  overlay: HTMLElement
-  x: number
-  y: number
-  source: Slot
-  slots: Slot[]
-  active: boolean
+// Animate inner surfaces only. Atlas owns the zoomed track and measures the
+// outer regions to recreate its click targets, even during our transition.
+function capture(root: HTMLElement) {
+  const frames = new Map<HTMLElement, DOMRect>()
+  for (const node of root.querySelectorAll<HTMLElement>(".main-screen-pane-body, [data-atlas-navigation-surface], .main-screen-leading > .desktop-shell-leading")) {
+    if (node.offsetWidth) frames.set(node, node.getBoundingClientRect())
+  }
+  return frames
 }
 
-// Atlas measures the outer panes and recreates the hit buttons. Move only their
-// inert contents for a live preview, keeping pointer targets and React state fixed.
-function place(slot: Slot, destination: Slot, half?: 0 | 1) {
-  const width = destination.pane.offsetWidth / (half === undefined ? 1 : 2)
-  const left = destination.pane.offsetLeft - slot.pane.offsetLeft + (half ? width : 0)
-  slot.pane.style.setProperty("--preview-left", left + "px")
-  slot.pane.style.setProperty("--preview-width", width + "px")
-  slot.pane.dataset.previewing = ""
-}
-
-function clearPreview(slots: Slot[]) {
-  for (const { button, pane } of slots) {
-    delete button.dataset.drop
-    delete pane.dataset.previewing
-    pane.style.removeProperty("--preview-left")
-    pane.style.removeProperty("--preview-width")
+function animateLayout(before: ReturnType<typeof capture>) {
+  if (document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  for (const [node, old] of before) {
+    if (!node.isConnected || !node.offsetWidth) continue
+    const box = node.getBoundingClientRect()
+    if (!box.width || !box.height) continue
+    const zoom = box.width / node.offsetWidth
+    const dx = (old.left - box.left) / zoom
+    const dy = (old.top - box.top) / zoom
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(old.width - box.width) < 1) continue
+    node.animate([
+      { transformOrigin: "0 0", transform: `translate(${dx}px,${dy}px) scale(${old.width / box.width},${old.height / box.height})` },
+      { transformOrigin: "0 0", transform: "none" }
+    ], { id: "overview-place", duration: 260, easing: "cubic-bezier(.22,.8,.25,1)" })
   }
 }
 
-function dropAt(layout: Layout, drag: Drag, event: PointerEvent) {
-  const { clientX: x, clientY: y } = event
-  const target = drag.slots.find(({ bounds: r }) => x >= r.left && x < r.right && y >= r.top && y < r.bottom)
-  if (!target || target === drag.source) return null
-  const right = x >= target.bounds.left + target.bounds.width / 2
-  const rtl = target.pane.matches(":dir(rtl)")
-  const side = right === rtl ? 0 : 1
-  const next = overviewDrop(layout, drag.source.id, target.id, side)
-  const split = next.first.length > layout.first.length
-  return { target, next, half: split ? side : undefined, right }
+function settle(root: HTMLElement) {
+  for (const animation of root.getAnimations({ subtree: true })) {
+    if (animation.id === "overview-place") animation.cancel()
+  }
 }
 
-export function OverviewDrag({ layout, onDrop }: { layout: Layout; onDrop: (next: Layout) => void }) {
-  const [badge, setBadge] = useState<{ id: PanelId; x: number; y: number } | null>(null)
-  // A drop can recreate the overview buttons before the pointer's click arrives.
+const leadingSelector = '[data-atlas-overview-target="leading"]'
+
+function begin(layout: Layout, root: HTMLElement, source: PanelId, selected: boolean): OverviewPreview | null {
+  const slots: Slot[] = []
+  for (const id of panels(layout)) {
+    const hit = root.querySelector<HTMLElement>(`[data-atlas-overview-target="${id}"]`)
+    if (!hit) return null
+    const { left, top, width, height } = hit.getBoundingClientRect()
+    if (!width || !height) return null
+    slots.push({ id, box: { left, top, width, height } })
+  }
+  const leading = root.querySelector(leadingSelector)?.getBoundingClientRect()
+  return { source, slots, leading, canSplit: canSplitFirst(layout, source), selected, rtl: root.matches(":dir(rtl)") }
+}
+
+function targetAt(move: OverviewPreview, e: MouseEvent) {
+  return overviewTarget(move.slots, move.source, move.canSplit, move.rtl, e.clientX, e.clientY)
+}
+
+function OverviewSession({ root, layout, onDrop }: Props & { root: HTMLElement }) {
+  const [preview, show] = useState<OverviewPreview | null>(null)
+  const [result, setResult] = useState<{ layout: Layout; placement: Placement } | null>(null)
+  const before = useRef<ReturnType<typeof capture> | null>(null)
   const blocked = useRef(false)
-  useEffect(() => {
-    const ids = panels(layout)
-    if (ids.length < 2) return
-    let drag: Drag | null = null
-    function down(e: PointerEvent) {
-      if (drag || e.button !== 0 || !(e.target instanceof Element)) return
-      blocked.current = false
-      const overlay = e.target.closest<HTMLElement>("[data-atlas-overview-overlay]")
-      const root = overlay?.parentElement
-      if (!overlay || !root) return
-      const slots: Slot[] = []
-      for (const id of ids) {
-        const button = root.querySelector<HTMLElement>(`[data-atlas-overview-target="${id}"]`)
-        const pane = root.querySelector<HTMLElement>(`.main-screen-pane[data-screen-panel="${id}"]`)
-        if (button && pane) slots.push({ id, button, pane, bounds: button.getBoundingClientRect() })
-      }
-      const source = slots.find(slot => slot.button === e.target)
-      if (!source) return
-      drag = { pointerId: e.pointerId, overlay, source, slots, x: e.clientX, y: e.clientY, active: false }
+  useLayoutEffect(() => {
+    const frames = before.current
+    if (!frames) return
+    // The parent shell re-enters overview in its layout effect after this child.
+    queueMicrotask(() => {
+      if (before.current !== frames) return
+      before.current = null
+      if (root.hasAttribute("data-atlas-overview")) animateLayout(frames)
+    })
+    return () => {
+      if (before.current === frames) before.current = null
+      settle(root)
     }
-    function move(e: PointerEvent) {
-      if (!drag || e.pointerId !== drag.pointerId) return
-      if (!drag.overlay.isConnected) return cancel()
-      if (!drag.active && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return
-      e.preventDefault()
-      const { source, slots, overlay } = drag
-      // The overlay survives Atlas remeasuring and replacing its buttons.
-      // Capture only after the threshold so a click still opens the thumbnail.
-      if (!drag.active && e.isTrusted) overlay.setPointerCapture(e.pointerId)
-      if (!source.button.isConnected) {
-        for (const slot of slots) {
-          const button = overlay.querySelector<HTMLElement>(`[data-atlas-overview-target="${slot.id}"]`)
-          if (!button) return cancel()
-          slot.button = button
-          slot.bounds = button.getBoundingClientRect()
-        }
-      }
-      const drop = dropAt(layout, drag, e)
-      const mark = drop?.half === undefined ? "over" : drop.half ? "end" : "start"
-      setBadge({ id: source.id, x: e.clientX, y: e.clientY })
-      // Do not repeatedly resize the editor while moving inside one target.
-      if (drag.active && (drop ? drop.target.button.dataset.drop === mark : source.button.dataset.drop === "lifted")) return
-      drag.active = true
-      clearPreview(slots)
-      source.button.dataset.drop = drop ? "source" : "lifted"
-      if (!drop) return
-      const { target, half, right } = drop
-      target.button.dataset.drop = mark
-      if (half === undefined) {
-        place(source, target)
-        place(target, source)
-      } else {
-        place(source, target, right ? 1 : 0)
-        place(target, target, right ? 0 : 1)
-      }
+  }, [layout, root])
+
+  useLayoutEffect(() => {
+    const ids = panels(layout)
+    let press: Press | null = null
+    let move: OverviewPreview | null = null
+    function panelAt(node: EventTarget | null) {
+      if (!(node instanceof Element) || !root.contains(node)) return
+      return ids.find(id => id === node.getAttribute("data-atlas-overview-target"))
     }
     function cancel() {
-      if (drag?.active) {
-        blocked.current = true
-        clearPreview(drag.slots)
-        setBadge(null)
+      if (press && move) blocked.current = true
+      press = null
+      move = null
+      root.style.removeProperty("--carry-x")
+      root.style.removeProperty("--carry-y")
+      show(null)
+    }
+    function finish(drop?: Drop) {
+      if (!move || !drop) return cancel()
+      const { source, rtl } = move
+      cancel()
+      const next = overviewDrop(layout, source, drop.target, drop.side)
+      if (next === layout) return
+      settle(root)
+      before.current = capture(root)
+      setResult({ layout: next, placement: { source, rtl } })
+      onDrop(next)
+    }
+    function down(e: PointerEvent) {
+      if (e.button !== 0 || press) return
+      blocked.current = false
+      const source = panelAt(e.target)
+      if (move?.selected && move.source !== source) return
+      const overlay = root.querySelector<HTMLElement>("[data-atlas-overview-overlay]")
+      if (source && overlay) press = { pointer: e.pointerId, x: e.clientX, y: e.clientY, source, overlay }
+    }
+    function hover(drop?: Drop, overLeading = false) {
+      if (!move || (move.drop?.target === drop?.target && move.drop?.side === drop?.side && !!move.overLeading === overLeading)) return
+      move = { ...move, drop, overLeading }
+      show(move)
+    }
+    function pointerMove(e: PointerEvent) {
+      if (press) {
+        if (press.pointer !== e.pointerId) return
+        if (!press.overlay.isConnected) return cancel()
+        if (!move || move.selected) {
+          if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) return
+          settle(root)
+          move = begin(layout, root, press.source, false)
+          if (!move) return cancel()
+          if (e.isTrusted) press.overlay.setPointerCapture(e.pointerId)
+          show(move)
+        }
+        e.preventDefault()
+        root.style.setProperty("--carry-x", carryX(move.slots[0].box, move.rtl, e.clientX, window.innerWidth) + "px")
+        root.style.setProperty("--carry-y", Math.min(window.innerHeight - 40, e.clientY + 15) + "px")
       }
-      drag = null
+      if (move) hover(targetAt(move, e), move.leading && containsPoint(move.leading, e.clientX, e.clientY))
     }
     function up(e: PointerEvent) {
-      if (!drag || drag.pointerId !== e.pointerId) return
-      const drop = drag.active && drag.overlay.isConnected && dropAt(layout, drag, e)
-      cancel()
-      if (drop) onDrop(drop.next)
+      if (!press || press.pointer !== e.pointerId) return
+      if (move && !move.selected && press.overlay.isConnected) finish(targetAt(move, e))
+      else press = null
+    }
+    function choiceAt(node: EventTarget | null): Drop | undefined {
+      if (!move?.canSplit || !(node instanceof Element)) return
+      const choice = node.closest<HTMLElement>(".overview-options [data-choice]")?.dataset.choice
+      if (!choice) return
+      const target = layout.first[0]
+      if (choice === "swap") return { target }
+      return { target, side: choice === "start" ? 0 : 1 }
+    }
+    function click(e: MouseEvent) {
+      const id = panelAt(e.target)
+      const choice = choiceAt(e.target)
+      const leading = e.target instanceof Element && e.target.matches(leadingSelector)
+      if (blocked.current && e.detail) {
+        blocked.current = false
+        if (id || choice || leading) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+        return
+      }
+      // Atlas opens a thumbnail on click. Select on the first click, then let
+      // Atlas open it on a second click, or place it on another destination.
+      if (move?.selected) {
+        if (leading) {
+          e.preventDefault()
+          e.stopPropagation()
+          return
+        }
+        if (id === move.source) return cancel()
+        const drop = choice ?? (e.detail ? targetAt(move, e) : id ? { target: id } : undefined)
+        if (!drop && !(e.target instanceof Element && e.target.closest("[data-atlas-overview-target]"))) return cancel()
+        e.preventDefault()
+        e.stopPropagation()
+        finish(drop)
+      } else if (id && !move) {
+        settle(root)
+        move = begin(layout, root, id, true)
+        if (!move) return
+        e.preventDefault()
+        e.stopPropagation()
+        show(move)
+      }
     }
     const controller = new AbortController()
     const options = { capture: true, signal: controller.signal }
     document.addEventListener("pointerdown", down, options)
-    document.addEventListener("pointermove", move, options)
+    document.addEventListener("pointermove", pointerMove, options)
     document.addEventListener("pointerup", up, options)
-    document.addEventListener("pointercancel", e => { if (e.pointerId === drag?.pointerId) cancel() }, options)
-    document.addEventListener("lostpointercapture", e => {
-      if (drag && e.pointerId === drag.pointerId && e.target === drag.overlay) cancel()
+    document.addEventListener("click", click, options)
+    document.addEventListener("focusin", e => {
+      if (move?.selected && e.target instanceof Element && e.target.matches(":focus-visible")) {
+        const id = panelAt(e.target)
+        hover(choiceAt(e.target) ?? (id && id !== move.source ? { target: id } : undefined), e.target.matches(leadingSelector))
+      }
     }, options)
-    // Pressing a thumbnail blurs the previously focused button. Only cancel
-    // when the window itself loses focus, never on a descendant's blur.
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        settle(root)
+        cancel()
+      }
+    }, options)
+    document.addEventListener("pointercancel", e => { if (move?.selected || e.pointerId === press?.pointer) cancel() }, options)
+    document.addEventListener("lostpointercapture", e => {
+      if (press && e.pointerId === press.pointer && e.target === press.overlay) cancel()
+    }, options)
     window.addEventListener("blur", cancel, { signal: controller.signal })
     window.addEventListener("resize", cancel, options)
     window.addEventListener("keydown", e => {
-      if (e.key !== "Escape" || !drag) return
+      if (move?.selected && move.canSplit && panelAt(e.target) && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault()
+        e.stopPropagation()
+        finish({ target: layout.first[0], side: (e.key === "ArrowRight") === move.rtl ? 0 : 1 })
+        return
+      }
+      if (e.key !== "Escape" || (!move && !press)) return
       e.preventDefault()
       e.stopPropagation()
       cancel()
     }, options)
-    document.addEventListener("click", e => {
-      if (blocked.current && e.detail && e.target instanceof Element && e.target.closest("[data-atlas-overview-target]")) {
-        e.preventDefault()
-        e.stopPropagation()
-      }
-      blocked.current = false
-    }, options)
-    return () => { controller.abort(); cancel() }
-  }, [layout, onDrop])
-  if (!badge) return null
-  const Icon = icons[badge.id]
-  return createPortal(<div className="overview-drag-badge" aria-hidden="true"
-    style={{ transform: `translate3d(${badge.x + 10}px, ${badge.y + 10}px, 0)` }}>
-    <Icon size={22} />
-  </div>, document.body)
+    return () => {
+      controller.abort()
+      cancel()
+    }
+  }, [layout, onDrop, root])
+
+  return createPortal(preview ? <Preview layout={layout} preview={preview} />
+    : <OverviewHint layout={layout} placement={result?.layout === layout ? result.placement : undefined} />, root)
+}
+
+export function OverviewDrag(props: Props) {
+  const [root, setRoot] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    const canvas = document.querySelector<HTMLElement>(".main-canvas-viewport")
+    if (!canvas) return
+    const sync = () => setRoot(canvas.hasAttribute("data-atlas-overview") ? canvas : null)
+    const observer = new MutationObserver(sync)
+    observer.observe(canvas, { attributes: true, attributeFilter: ["data-atlas-overview"] })
+    sync()
+    return () => observer.disconnect()
+  }, [])
+  if (!root || panels(props.layout).length < 2) return null
+  return <OverviewSession {...props} root={root} />
 }

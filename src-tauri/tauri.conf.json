@@ -50,6 +50,7 @@
       "binaries/codex-code-mode-host"
     ],
     "resources": {
+      "resources/browser": "browser",
       "resources/adapter": "adapter",
       "resources/native": "native",
       "resources/licenses": "licenses"

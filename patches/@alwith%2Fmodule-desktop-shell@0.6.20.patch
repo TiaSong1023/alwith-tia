@@ -69,20 +69,7 @@ diff --git a/workspace.js b/workspace.js
      const target = pending.current ?? { region: callbacks.current.region, animate: false };
      api.refresh({ direction });
      pending.current = null;
-@@ -334,7 +340,12 @@
-       if (divider.current)
-         return;
-       setMoving(false);
-+      // A pinned sidebar can be the first region of a snap, but never owns a dot.
-+      const state = api.getState();
-+      const pane = state.visibleRegions.find((id) => callbacks.current.paneIds.includes(id));
-+      if (state.activeRegion === "navigation" && pane)
-+        api.goTo(pane, { instant: true });
-       settle(groupRegion(api, api.getGeometry().selected, callbacks.current.paneIds, api.getState().activeRegion));
-     };
-     api.on("settle", settled);
-     const stopOverview = api.overview.subscribe((state) => {
-@@ -496,7 +507,7 @@
+@@ -496,7 +502,7 @@
    });
  }
  const FIRST_PARTY = ["ai.alwith.u"];
@@ -91,7 +78,7 @@ diff --git a/workspace.js b/workspace.js
  function isFirstParty(identifier) {
    return FIRST_PARTY.some((id) => identifier === id || identifier.startsWith(`${id}.`));
  }
-@@ -513,7 +524,7 @@
+@@ -513,7 +519,7 @@
      className: className ? `desktop-shell-navigation-footer ${className}` : "desktop-shell-navigation-footer",
      children: [
        status === undefined ? jsx_w77yafs4(DesktopUpdateStatus, {}) : status,
@@ -100,7 +87,7 @@ diff --git a/workspace.js b/workspace.js
          label: slot.label,
          onOpen: slot.onOpen
        }),
-@@ -568,6 +579,7 @@
+@@ -568,6 +574,7 @@
    onRegionChange,
    initialNavigationPinned = true,
    onNavigationPinnedChange,
@@ -108,7 +95,7 @@ diff --git a/workspace.js b/workspace.js
    initialPaneOrder,
    onPaneOrderChange,
    labels: labelOverrides,
-@@ -581,7 +593,8 @@
+@@ -581,7 +588,8 @@
    const paneIds = panes.map((pane) => pane.id);
    if (paneIds.length === 0 || new Set(paneIds).size !== paneIds.length || paneIds.some((id) => !/^[a-z][a-zA-Z0-9]*$/.test(id) || SHELL_REGIONS.includes(id)))
      throw new Error("Panes need unique camelCase IDs other than leading, navigation and trailing");
@@ -118,7 +105,7 @@ diff --git a/workspace.js b/workspace.js
    const arranged = arrangePanes(panes, paneOrder);
    const first = arranged.find((pane) => !pane.hidden)?.id ?? arranged[0].id;
    const labels = { ...defaultLabels(), ...labelOverrides };
-@@ -632,9 +645,9 @@
+@@ -632,9 +640,9 @@
        from: new Map(panesDrawn().map((node) => [node.dataset.screenPanel, node.getBoundingClientRect().left])),
        focus
      };
@@ -130,7 +117,7 @@ diff --git a/workspace.js b/workspace.js
    const movePane = useCallback((id, offset, focus = false) => {
      const { arranged } = latest.current;
      const visible = arranged.filter((pane) => pane.movable && !pane.hidden);
-@@ -860,7 +873,7 @@
+@@ -860,7 +868,7 @@
                                  children: navigation
                                })
                              }),
@@ -139,7 +126,7 @@ diff --git a/workspace.js b/workspace.js
                                label: labels.campaigns,
                                onOpen: campaignSlot.onOpen
                              })
-@@ -888,6 +901,7 @@
+@@ -888,6 +896,7 @@
                            "data-atlas-surface": pane.bare ? undefined : "",
                            children: pane.children
                          }),

@@ -1,30 +1,33 @@
 import { DesktopStatusBar, useDesktopCanvas, type DesktopPane } from "@alwith/module-desktop-shell/react"
-import { FolderTree, Maximize2, MessageSquare, Minimize2, Smartphone, X } from "lucide-react"
-import { Activity, lazy, Suspense, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
+import { Popover } from "@base-ui/react/popover"
+import { X } from "lucide-react"
+import { Activity, lazy, Suspense, type MouseEvent, type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import app from "../../alwith.app.json"
-import { Dialog, DialogContent, DialogTitle } from "@nyssance/shadcn/vega/components/ui/dialog"
-import { closePanel, enlarge, openPanel, paneWidth, panelIds, panels, readLayout, shrink, swapSplit, type PanelId, type ToolPanel } from "./panel-layout"
+import { closePanel, enlarge, openPanel, paneWidth, panelIds, panels, shrink, swapSplit, type PanelId, type ToolPanel } from "./panel-layout"
+import { initialPanels, rememberPanels, usePanelPreferences } from "./panel-preferences"
+import { PanelMenu } from "./panel-menu"
 import { PanelDivider } from "./panel-divider"
+import { PanelZoomButton } from "./panel-zoom-button"
 import { OverviewDrag } from "./overview-drag"
 import { useProjectFiles } from "./project-files"
+import { browserAvailable } from "../features/browser/availability"
+import { usePreviewRequest } from "../features/browser/preview-request"
+import { useClient } from "../client"
 
+const Browser = lazy(async () => ({ default: (await import("../features/browser/browser-workspace")).BrowserWorkspace }))
 const FileWorkspace = lazy(() => import("./file-workspace"))
 const Simulator = lazy(() => import("./simulator"))
-const key = app.identifier + ".panels"
 
 export type PanelActions = {
   maximized: boolean
-  maximize?: () => void
+  maximize?: (event?: MouseEvent<HTMLButtonElement>) => void
   close: () => void
 }
 
 export function PanelButtons({ maximized, maximize, close }: PanelActions) {
   const { t } = useTranslation()
-  const Zoom = maximized ? Minimize2 : Maximize2
-  const label = t(maximized ? "restorePanel" : "maximizePanel")
   return <div className="panel-actions">
-    {maximize && <button title={label} aria-label={label} onClick={maximize}><Zoom /></button>}
+    <PanelZoomButton maximized={maximized} maximize={maximize} />
     <button title={t("closePanel")} aria-label={t("closePanel")} onClick={close}><X /></button>
   </div>
 }
@@ -43,26 +46,50 @@ function FocusPanel({ target }: { target: { id: PanelId } | null }) {
 
 export function usePanels(sessionId: string | null, cwd: string | null, setScreen: (screen: "main" | "leading") => void) {
   const { t } = useTranslation()
-  const [layout, setLayout] = useState(() => readLayout(localStorage.getItem(key)))
+  const { restore, hidden } = usePanelPreferences()
+  const [layout, setLayout] = useState(() => {
+    const saved = initialPanels(restore)
+    return !browserAvailable && panels(saved).includes("browser") ? closePanel(saved, "browser") : saved
+  })
   const [fraction, resize] = useState(0.5)
   const [target, focus] = useState<{ id: PanelId; revealTree?: boolean } | null>(null)
-  const [choosing, chooseSide] = useState<PanelId | null>(null)
+  const [choosing, chooseSide] = useState<{ id: PanelId; anchor: HTMLButtonElement } | null>(null)
   const open = panels(layout)
   const [deviceReady, setDeviceReady] = useState(open.includes("device"))
   const filesOpen = open.includes("files")
   const project = useProjectFiles(sessionId, cwd, filesOpen)
-  const labels = { chat: t("chat"), files: t("workspace"), device: t("simulator") }
+  const labels = { chat: t("chat"), files: t("workspace"), device: t("simulator"), browser: t("browserName") }
+  const [browserReady, setBrowserReady] = useState(open.includes("browser"))
+  const [links, setLinks] = useState<{ id: string; url: string }[]>([])
+  const sessions = useClient(state => state.sessionList)
+  const consumeLinks = useCallback((ids: readonly string[]) => {
+    setLinks(queue => queue.filter(link => !ids.includes(link.id)))
+  }, [])
   const split = layout.first.length === 2
   useEffect(() => {
-    localStorage.setItem(key, JSON.stringify({ open: panels(layout).filter(id => id !== "chat") }))
-  }, [layout])
+    rememberPanels(layout, restore)
+  }, [layout, restore])
 
-  function show(id: PanelId, revealTree = false) {
+  const show = useCallback((id: PanelId, revealTree = false) => {
     setLayout(prev => openPanel(prev, id))
     if (id === "device") setDeviceReady(true)
+    if (id === "browser") setBrowserReady(true)
     setScreen("main")
     focus({ id, revealTree })
-  }
+  }, [setScreen])
+  const showBrowser = useCallback(() => show("browser"), [show])
+  const request = usePreviewRequest(browserAvailable, showBrowser)
+  useEffect(() => {
+    if (!browserAvailable) return
+    function openLink(event: Event) {
+      const url = (event as CustomEvent<string>).detail
+      if (!URL.canParse(url) || !/^https?:$/i.test(new URL(url).protocol)) return
+      setLinks(queue => [...queue, { id: crypto.randomUUID(), url }])
+      showBrowser()
+    }
+    window.addEventListener("workspace:open-url", openLink)
+    return () => window.removeEventListener("workspace:open-url", openLink)
+  }, [showBrowser])
   const onAttached = useEffectEvent((event: Event) => {
     if ((event as CustomEvent<string>).detail === sessionId) show("device")
   })
@@ -77,10 +104,6 @@ export function usePanels(sessionId: string | null, cwd: string | null, setScree
     focus({ id: focusAfterMove })
   }
   function moveIn(id: PanelId, side?: 0 | 1) {
-    if (split && side === undefined) {
-      chooseSide(id)
-      return
-    }
     chooseSide(null)
     setLayout(prev => shrink(prev, id, side))
     focus({ id })
@@ -92,27 +115,29 @@ export function usePanels(sessionId: string | null, cwd: string | null, setScree
     if (position < 0) resize(0.5)
     focus({ id: next.full[position] ?? next.full[position - 1] ?? next.first[0] })
   }
-  function zoom(id: PanelId) {
-    return layout.full.includes(id) ? () => moveIn(id) : split ? () => moveOut(id) : undefined
+  function zoom(id: PanelId): PanelActions["maximize"] {
+    if (!layout.full.includes(id)) return split ? () => moveOut(id) : undefined
+    if (!split) return () => moveIn(id)
+    return event => {
+      const anchor = event?.currentTarget ?? document.activeElement
+      if (anchor instanceof HTMLButtonElement) {
+        chooseSide(current => current?.anchor === anchor ? null : { id, anchor })
+      }
+    }
   }
   const chatZoom = zoom("chat")
   const chatFull = layout.full.includes("chat")
-  const chatLabel = t(chatFull ? "restorePanel" : "maximizePanel")
-  const Zoom = chatFull ? Minimize2 : Maximize2
-  const toolbar = (
-    <div role="toolbar" aria-label={t("panels")} className="panel-actions panel-switcher">
-      <button title={labels.chat} aria-label={labels.chat} onClick={() => show("chat")}><MessageSquare /></button>
-      <button title={labels.device} aria-label={labels.device} aria-pressed={open.includes("device")} onClick={() => show("device")}><Smartphone /></button>
-      <button title={t("openTree")} aria-label={t("openTree")} onClick={() => show("files", true)}>
-        <FolderTree />
-      </button>
-    </div>
-  )
+  const toolbar = <PanelMenu hidden={hidden} onOpen={id => show(id, id === "files")} />
   function renderTool(id: ToolPanel) {
     const controls: PanelActions = {
       maximized: layout.full.includes(id), maximize: zoom(id), close: () => close(id)
     }
     const fallback = <div className="panel-empty">{t("loadingPanel")}</div>
+    if (id === "browser") return browserReady && <Suspense fallback={fallback}>
+      <Browser active={open.includes(id)} actions={controls} request={request}
+        chatLinks={links} onConsumeChatLinks={consumeLinks}
+        sessionTitles={Object.fromEntries(sessions.map(row => [row.sessionId, row.title]))} />
+    </Suspense>
     if (id === "device") return deviceReady && <Activity mode={open.includes(id) ? "visible" : "hidden"}>
       <Suspense fallback={fallback}><Simulator sessionId={sessionId} actions={controls} /></Suspense>
     </Activity>
@@ -147,21 +172,38 @@ export function usePanels(sessionId: string | null, cwd: string | null, setScree
     <DesktopStatusBar />
     <OverviewDrag layout={layout} onDrop={setLayout} />
     <FocusPanel target={target} />
-    <Dialog open={choosing !== null} onOpenChange={value => { if (!value) chooseSide(null) }}>
-      <DialogContent className="max-w-sm">
-        <DialogTitle>{t("swapIntoFirst", { panel: choosing && labels[choosing] })}</DialogTitle>
-        <div className="swap-choices">
-          {layout.first.map((id, index) => <button key={id} onClick={() => choosing && moveIn(choosing, index === 0 ? 0 : 1)}>
-            <span>{t(index === 0 ? "leftSide" : "rightSide")}</span>
-            {t("swapWith", { panel: labels[id] })}
-          </button>)}
-        </div>
-      </DialogContent>
-    </Dialog>
+    {choosing && split && layout.full.includes(choosing.id) &&
+      <Popover.Root open modal={false} onOpenChange={(open, details) => {
+        if (open) return
+        // Let the original button handle a second press as a toggle.
+        if (details.event.target instanceof Node && choosing.anchor.contains(details.event.target)) return
+        chooseSide(null)
+      }}>
+        <Popover.Portal>
+          <Popover.Positioner anchor={choosing.anchor} side="bottom" align="end" sideOffset={6}
+            collisionPadding={8} className="z-50">
+            <Popover.Popup className="swap-popover rounded-xl border bg-popover text-popover-foreground shadow-lg">
+              <Popover.Title>{t("chooseSwapTarget")}</Popover.Title>
+              <div className="swap-choices">
+                {layout.first.map((id, index) => <button key={id} type="button"
+                  data-target={id}
+                  aria-label={t("swapWith", { side: t(index === 0 ? "leftSide" : "rightSide"), panel: labels[id] })}
+                  onClick={() => moveIn(choosing.id, index === 0 ? 0 : 1)}>
+                  <svg width="18" height="15" viewBox="0 0 20 16" aria-hidden="true">
+                    <rect x="1.5" y="1.5" width="17" height="13" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.55" />
+                    <rect x={index === 0 ? 3.5 : 10.5} y="3.5" width="6" height="9" rx=".9" fill="currentColor" />
+                  </svg>
+                  {labels[id]}
+                </button>)}
+              </div>
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>}
   </>
   return {
-    toolbar, panes: buildPanes, statusBar, paneOrder: layout.first,
-    chatAction: chatZoom && <div className="panel-actions"><button title={chatLabel} aria-label={chatLabel} onClick={chatZoom}><Zoom /></button></div>,
+    toolbar, showBrowser, panes: buildPanes, statusBar, paneOrder: layout.first,
+    chatAction: chatZoom && <div className="panel-actions"><PanelZoomButton maximized={chatFull} maximize={chatZoom} /></div>,
     onPaneOrderChange: (order: string[]) => setLayout(prev =>
       order[0] === prev.first[1] && order[1] === prev.first[0] ? swapSplit(prev) : prev)
   }

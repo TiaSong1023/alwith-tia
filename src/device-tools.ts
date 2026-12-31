@@ -1,7 +1,7 @@
 import type { ApplicationTools } from "@alwith/module-chat/client"
 
 // Use the runtime's application tool channel. The session ID comes from the caller, never the model.
-export const deviceTools: ApplicationTools = async ({ cwd }) => {
+export const deviceTools: Extract<ApplicationTools, Function> = async ({ cwd }) => {
   const { callDeviceTool, deviceToolDefinitions } = await import("@alwith/module-device/tauri")
   const definitions = await deviceToolDefinitions().catch(error => {
     console.error("Simulator tools unavailable", error)

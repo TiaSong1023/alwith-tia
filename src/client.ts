@@ -8,11 +8,17 @@ import { useStore } from "zustand"
 
 import app from "../alwith.app.json"
 import { deviceTools } from "./device-tools"
+import { browserAvailable } from "./features/browser/availability"
 import { CODEX_AGENT_ID, runtimePort } from "./runtime"
 
 export const client = new CodexClient(() => Promise.resolve(runtimePort()), {
   agentId: CODEX_AGENT_ID,
-  applicationTools: deviceTools,
+  applicationTools: async selection => {
+    const devices = await deviceTools(selection)
+    if (!browserAvailable) return devices
+    const { createWebAutomationTools } = await import("./features/web-automation/application-tools")
+    return [...devices, ...createWebAutomationTools()]
+  },
   launch: { engine: "codex" },
   info: { name: app.name, version: app.version }
 })

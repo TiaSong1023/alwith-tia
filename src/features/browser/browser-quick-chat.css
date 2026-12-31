@@ -1,0 +1,26 @@
+/* Adapted from ALwith U 26.12.20, Apache-2.0 */
+/* Composer menus stay inside the floating panel above its input. */
+[data-quick-chat-panel] {
+  container: browser-chat / size;
+}
+
+[data-quick-chat-panel] [role="listbox"] > div {
+  max-height: min(18rem, var(--browser-chat-menu-height, 18rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+[data-quick-chat-panel] .codex-composer-surface {
+  --chat-input-max-height: min(18rem, 30cqh);
+}
+
+[data-quick-chat-panel] .chat-composer-toolbar [data-testid="model-trigger"] {
+  font-size: 0.8125rem;
+}
+
+@container browser-chat (max-width: 340px) {
+  [data-quick-chat-panel] .chat-composer-toolbar > div {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.25rem;
+  }
+}

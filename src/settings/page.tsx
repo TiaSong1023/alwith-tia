@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ContrastIcon, CpuIcon, InfoIcon, LogOutIcon, SlidersHorizontalIcon, UserIcon } from "lucide-react"
+import { ContrastIcon, CpuIcon, InfoIcon, LogOutIcon, PanelsLeftRightIcon, SlidersHorizontalIcon, UserIcon } from "lucide-react"
 import {
   AboutSection,
   AppearanceSection,
@@ -30,6 +30,7 @@ import { providers } from "../providers"
 import { settingsBridge } from "../settings-bridge"
 import { changeLanguage, LANGUAGES } from "../i18n"
 import { KittyThemePicker } from "./kitty-theme-picker"
+import { PanelSettings } from "./panel-settings"
 import "@alwith/module-desktop-shell/settings.css"
 
 /** Default settings window: U's sections from the shell; application authors may replace this whole page. */
@@ -45,6 +46,7 @@ export function SettingsPage() {
     { id: "account", label: labels.account, icon: UserIcon },
     { id: "general", label: labels.general, icon: SlidersHorizontalIcon },
     { id: "appearance", label: labels.appearance, icon: ContrastIcon },
+    { id: "panels", label: t("panelSettings.title"), icon: PanelsLeftRightIcon },
     { id: "provider", label: i18n.t("settings.provider", { ns: "alwithChat" }), icon: CpuIcon },
     { id: "about", label: labels.about, icon: InfoIcon }
   ]
@@ -81,6 +83,8 @@ export function SettingsPage() {
           <KittyThemePicker />
           <AppearanceSection language={i18n.language} />
         </>
+      case "panels":
+        return <PanelSettings onError={setError} />
       case "provider":
         // U's models section: the Codex account over the main window's bridge, then the provider keys held by the native plugin.
         return (

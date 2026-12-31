@@ -8,9 +8,63 @@ action = "assert-visible"
 target = ".desktop-shell-navigation-header"
 
 [[step]]
+name = "Sidebar and panel shortcuts show a single black tooltip and restore their titles on exit"
+action = "eval"
+script = """
+(async () => {
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  const controls = [document.querySelector('[data-atlas-navigation-trigger]'),
+    ...document.querySelectorAll('.panel-switcher button')];
+  for (const button of controls) {
+    if (!button) throw new Error('Missing sidebar control');
+    if (!button.getClientRects().length) continue;
+    const label = button.ariaLabel;
+    const send = type => button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse' }));
+    send('pointerover');
+    try {
+      await frame();
+      await frame();
+      const tips = document.querySelectorAll('[data-slot=tooltip-content][data-open]');
+      if (button.title || tips.length !== 1 || tips[0].textContent !== label) throw new Error('Duplicate or missing hint for ' + label);
+      const style = getComputedStyle(tips[0]);
+      if (style.backgroundColor !== 'rgb(0, 0, 0)' || style.color !== 'rgb(255, 255, 255)') throw new Error('Incorrect hint contrast');
+    } finally {
+      send('pointerout');
+      await frame();
+    }
+    if (button.title !== label) throw new Error('Lost label after hover');
+  }
+  return 'PASS';
+})()
+"""
+
+[[step]]
 name = "Session navigation and screen switch are mounted"
 action = "assert-visible"
 target = ".desktop-shell-navigation-list"
+
+[[step]]
+name = "The session list shares one visible scroll thumb whenever rows overflow"
+action = "eval"
+script = """
+(() => {
+  const viewport = document.querySelector('.desktop-shell-navigation-list');
+  const area = viewport.closest('[data-slot=scroll-area]');
+  const tracks = area.querySelectorAll(':scope > [data-slot=scroll-area-scrollbar][data-orientation=vertical]');
+  if (!viewport.clientHeight) throw new Error('Session list is not visible');
+  if (tracks.length !== Number(viewport.scrollHeight > viewport.clientHeight)) throw new Error('Unexpected sidebar track count');
+  if (tracks.length) {
+    const track = tracks[0];
+    const thumb = track.querySelector('[data-slot=scroll-area-thumb]');
+    const style = getComputedStyle(thumb);
+    if (track.offsetWidth !== 14 || thumb.clientWidth !== 6 || thumb.offsetHeight < 32 ||
+        style.borderInlineStartWidth !== '8px' || style.borderInlineEndWidth !== '0px' ||
+        getComputedStyle(track).opacity === '0' || style.visibility !== 'visible' ||
+        style.backgroundColor === 'rgba(0, 0, 0, 0)') throw new Error('Sidebar thumb is not visible or has incorrect dimensions');
+  }
+  return 'PASS';
+})()
+"""
 
 [[step]]
 name = "No Vibemon promotion, navigation or lounge"

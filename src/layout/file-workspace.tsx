@@ -1,4 +1,4 @@
-import { FileText, FolderTree, Maximize2, Minimize2, X } from "lucide-react"
+import { FileText, FolderTree, X } from "lucide-react"
 import { Allotment, LayoutPriority } from "allotment"
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useTranslation } from "react-i18next"
@@ -13,6 +13,7 @@ import { revealItemsInDir } from "@tauri-apps/plugin-opener"
 import app from "../../alwith.app.json"
 import { useTheme } from "../theme"
 import type { PanelActions } from "./panels"
+import { PanelZoomButton } from "./panel-zoom-button"
 import { reportError, type ProjectFiles } from "./project-files"
 import Editor from "./editor"
 import Explorer from "./explorer"
@@ -58,10 +59,9 @@ export default function FileWorkspace({ workspace, actions, treeRequest }: {
     localStorage.setItem(treeKey + ".hidden", String(!treeVisible))
     localStorage.setItem(treeKey + ".width", String(width))
   }, [treeVisible, width])
-  const zoomLabel = t(actions.maximized ? "restorePanel" : "maximizePanel")
-  const Zoom = actions.maximized ? Minimize2 : Maximize2
-  const toggle = <TabActionButton aria-label={t(visible ? "hideTree" : "showTree")}
-    title={t(visible ? "hideTree" : "showTree")} onClick={() => compact ? setBrowse(!browse) : setTreeVisible(!treeVisible)}>
+  const treeLabel = t(visible ? "hideTree" : "showTree")
+  const toggle = <TabActionButton title={treeLabel} aria-label={treeLabel}
+    onClick={() => compact ? setBrowse(!browse) : setTreeVisible(!treeVisible)}>
     <FolderTree className="size-4" />
   </TabActionButton>
 
@@ -82,7 +82,7 @@ export default function FileWorkspace({ workspace, actions, treeRequest }: {
               newTabIcon={<FileText />} renderFileIcon={doc => <FileVisualIcon icon={getFileVisual(basename(doc.path), dark)} />}
               onCopyPath={doc => navigator.clipboard.writeText(doc.path)} onReveal={doc => revealItemsInDir(doc.path)}
               trailing={<>
-                {actions.maximize && <TabActionButton aria-label={zoomLabel} title={zoomLabel} onClick={actions.maximize}><Zoom className="size-4" /></TabActionButton>}
+                <PanelZoomButton maximized={actions.maximized} maximize={actions.maximize} />
                 <TabActionButton aria-label={t("closeWorkspace")} title={t("closeWorkspace")} onClick={actions.close}><X className="size-4" /></TabActionButton>
                 {!visible && toggle}
               </>} />

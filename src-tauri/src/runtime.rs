@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, Webview};
 
 const LINES_EVENT: &str = "runtime:lines";
 const EXIT_EVENT: &str = "runtime:exit";
@@ -87,7 +87,7 @@ fn engines_table(app: &AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn runtime_start(
-    app: AppHandle, window: WebviewWindow, state: State<'_, RuntimeState>, connection_id: String,
+    app: AppHandle, window: Webview, state: State<'_, RuntimeState>, connection_id: String,
 ) -> Result<(), String> {
     if connection_id.is_empty() {
         return Err("Missing connection identity".into());
@@ -139,6 +139,8 @@ pub async fn runtime_start(
                         if !lines.is_empty() {
                             emit_logged(&app, LINES_EVENT, std::mem::take(&mut lines));
                         }
+                        #[cfg(target_os = "macos")]
+                        app.state::<crate::browser_ai::BrowserAi>().executor.release_all(&app).await;
                         log::info!("alwith-runtime exited: {reason}");
                         state.client.lock().unwrap().take();
                         state.initialized.lock().unwrap().clear();
@@ -151,17 +153,20 @@ pub async fn runtime_start(
                             state.initialized.lock().unwrap().remove(agent_id);
                             // Codex restarts without its provider configuration.
                             if agent_id == alwith_chat::MAIN_AGENT {
+                                #[cfg(target_os = "macos")]
+                                app.state::<crate::browser_ai::BrowserAi>().executor.release_all(&app).await;
                                 app.state::<alwith_chat::Providers>().reset().await;
                             }
                         }
                         // Sessions went idle: a provider change held back for a busy session can apply now.
-                        if matches!(&event, alwith_api::RuntimeEvent::RunStates { .. }) {
+                        if let alwith_api::RuntimeEvent::RunStates { sessions } = &event {
+                            #[cfg(target_os = "macos")]
+                            app.state::<crate::browser_ai::BrowserAi>().executor.sync_states(&app, sessions).await;
                             alwith_chat::schedule_apply(&app);
                         }
                         let text = serde_json::to_value(event).expect("serialize Runtime event").to_string();
-                        // Diagnostics only. Never slice by byte index: a multi-byte character at the cut
-                        // would panic this task and silently stop every event reaching the webview.
-                        eprintln!("[relay] event {}", text.chars().take(400).collect::<String>());
+                        // Events can contain private page content and user messages.
+                        log::trace!("Runtime event received ({} bytes)", text.len());
                         lines.push(text);
                     }
                     ClientEvent::Gap { .. } => lines.push(json!({"type":"lagged"}).to_string()),
@@ -192,7 +197,7 @@ struct Request {
 
 #[tauri::command]
 pub async fn runtime_send(
-    window: WebviewWindow, state: State<'_, RuntimeState>, line: String, connection_id: String,
+    window: Webview, state: State<'_, RuntimeState>, line: String, connection_id: String,
 ) -> Result<(), String> {
     let request: Request = serde_json::from_str(&line).map_err(|error| error.to_string())?;
     let current = || state.connections.lock().unwrap().get(window.label()) == Some(&connection_id);
@@ -200,7 +205,7 @@ pub async fn runtime_send(
         return Err("Window connection replaced".into());
     }
     let client = state.current()?;
-    eprintln!("[relay] request {} {}", request.method, request.params.as_ref().map(ToString::to_string).unwrap_or_default().chars().take(300).collect::<String>());
+    log::trace!("Runtime request {}", request.method);
     let handshake_agent = initialize_agent(&request).map(str::to_owned);
     if let Some(agent_id) = &handshake_agent
         && let Some(cached) = state.initialized.lock().unwrap().get(agent_id).cloned()

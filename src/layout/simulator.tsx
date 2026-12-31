@@ -9,6 +9,6 @@ export default function Simulator({ sessionId, actions }: { sessionId: string | 
   const bridge = useMemo(() => sessionId ? deviceBridge(sessionId) : null, [sessionId])
   if (!bridge) return <div className="file-panel"><PanelButtons {...actions} /><div className="panel-empty">{t("connecting")}</div></div>
   return <DevicePanel key={sessionId} bridge={bridge} language={i18n.language}
-    maximized={actions.maximized} onMaximize={actions.maximize} onClose={actions.close}
+    windowGrip={<PanelButtons {...actions} />}
     className="h-full min-h-0 flex-1" />
 }

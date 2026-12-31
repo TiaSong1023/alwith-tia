@@ -22,10 +22,69 @@
 @import "@alwith/module-tabs/styles.css";
 @import "allotment/dist/style.css";
 @import "./kitty-theme.css";
+@import "./scrollbars.css";
 @source "../node_modules/@alwith/module-tabs/dist";
 @source "../node_modules/@alwith/module-device/dist";
 @source "../node_modules/@alwith/module-file-tree/dist";
 @source "../node_modules/@alwith/module-editor/dist";
+
+/* Shared by native-title controls, shadcn tooltips and shortcut hints. */
+[data-slot="tooltip-content"] {
+  --tooltip-bg: #000;
+  background: var(--tooltip-bg);
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  max-width: min(320px, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+}
+[data-slot="tooltip-content"] > [data-side][aria-hidden="true"] {
+  background: var(--tooltip-bg);
+  fill: var(--tooltip-bg);
+}
+[data-slot="tooltip-content"] [data-slot="kbd"] { color: inherit; background: #ffffff30; }
+.title-tooltip-arrow { width: 10px; height: 10px; border-radius: 2px; rotate: 45deg; }
+.title-tooltip-arrow[data-side=bottom] { top: -3px; }
+.title-tooltip-arrow[data-side=top] { bottom: -3px; }
+
+[data-sidebar-footer-row] {
+  --navigation-row-height: 30px;
+}
+[data-sidebar-footer-row] > button {
+  flex: none;
+  width: var(--navigation-row-height);
+  height: var(--navigation-row-height);
+  padding: 0;
+  justify-content: center;
+}
+.quota-ring {
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.quota-ring:hover, .quota-ring[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.quota-ring [data-low="true"], .quota-ring [data-expiring="true"] { color: var(--kitty-color); }
+.codex-quota {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 20px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+.codex-quota span { display: inline-flex; align-items: center; gap: 4px; }
+.codex-quota svg { width: 13px; height: 13px; }
+.codex-quota strong { font-weight: 600; color: var(--kitty-color); }
 
 .panel-actions {
   display: flex;
@@ -34,7 +93,7 @@
   gap: 2px;
   -webkit-app-region: no-drag;
 }
-.panel-actions > button {
+.panel-actions > button:not(.panel-zoom) {
   display: grid;
   place-items: center;
   width: 26px;
@@ -43,9 +102,11 @@
   color: var(--foreground);
   cursor: pointer;
 }
-.panel-actions > button:enabled:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.panel-actions > button:not(.panel-zoom):enabled:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
 .panel-actions > button:disabled { opacity: .45; cursor: default; }
-.panel-actions svg { width: 15px; height: 15px; }
+.panel-actions > button:not(.panel-zoom) svg { width: 15px; height: 15px; }
+/* DevicePanel inserts its custom toolbar slot before the menus. */
+[data-device-menubar] > .panel-actions { order: 1; }
 .panel-switcher {
   position: absolute;
   inset-inline-end: 8px;
@@ -77,19 +138,31 @@
   overflow: hidden;
   background: var(--background);
 }
-.main-screen-pane { --divider-hit-width: 20px; }
+/* Resizable panes share a centered line, independent of the pointer target. */
+:root {
+  --divider-line-width: 4px;
+  --divider-hit-width: 20px;
+}
 .file-workspace-panel {
   position: relative;
   --separator-border: var(--border);
   --focus-border: var(--ring);
+  --sash-hover-size: var(--divider-line-width);
+  --sash-hover-transition-duration: 0s;
 }
 /* Allotment places the handle half its original width before the boundary. */
 .file-workspace-panel > .split-view > .sash-container > .sash-vertical {
   width: var(--divider-hit-width);
   translate: calc((var(--sash-size) - var(--divider-hit-width)) / 2) 0;
 }
+/* Match the other dividers immediately, before Allotment's delayed hover. */
+.file-workspace-panel .sash-vertical:not(.sash-disabled):is(:hover, :focus-visible, .sash-active)::before {
+  background: var(--ring);
+}
 .workspace-editor-column { flex-direction: column; }
 .workspace-editor-column > .workspace-tab-host { flex: none; height: 40px; }
+/* Use the shared button utilities without the editor's form-button overrides. */
+.workspace-tab-host.alwith-editor button.panel-zoom { all: revert-layer; }
 .file-workspace-editor > .alwith-editor, .file-workspace-tree > .alwith-file-tree { flex: 1; min-width: 0; }
 .file-workspace-tree .alwith-tree-toolbar { height: 40px; flex: none; padding: 0 4px; }
 .file-workspace-panel .alwith-tab-action { width: 30px; height: 30px; padding: 0; border: 0; background: transparent; }
@@ -105,18 +178,29 @@
   inset: 0 0 0 auto;
   translate: 50% 0;
   z-index: 15;
-  width: var(--divider-hit-width);
   touch-action: none;
   user-select: none;
   cursor: col-resize;
 }
-.panel-divider::after {
+:is(.panel-divider, .desktop-shell-divider) { width: var(--divider-hit-width); }
+.desktop-shell-divider:hover,
+[data-device-logs] > [role=separator][aria-orientation=horizontal]:hover { background: transparent; }
+.panel-divider:focus-visible { outline: none; }
+:is(.panel-divider, .desktop-shell-divider, [data-device-logs] > [role=separator][aria-orientation=horizontal])::after {
   content: "";
   position: absolute;
-  inset: 0 calc(50% - 1px);
-  border-radius: 2px;
+  pointer-events: none;
+  inset: 0;
+  margin: auto;
+  width: var(--divider-line-width);
 }
-.panel-divider:is(:hover, :focus-visible, [data-active=true])::after { background: var(--ring); }
+[data-device-logs] > [role=separator][aria-orientation=horizontal]::after {
+  width: auto;
+  height: var(--divider-line-width);
+}
+:is(.panel-divider, .desktop-shell-divider, [data-device-logs] > [role=separator][aria-orientation=horizontal]):is(:hover, :focus-visible, :active, [data-active=true])::after {
+  background: var(--ring);
+}
 body:has(.panel-divider[data-active=true]) * { cursor: col-resize !important; user-select: none !important; }
 .panel-move-mask {
   --drop-color: var(--ring);
@@ -129,8 +213,8 @@ body:has(.panel-divider[data-active=true]) * { cursor: col-resize !important; us
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--drop-color) var(--drop-tint), color-mix(in srgb, var(--background) 85%, transparent));
-  border: 2px dashed var(--drop-color);
-  border-radius: var(--main-surface-radius);
+  border-left: 2px dashed var(--drop-color);
+  border-radius: 0 var(--main-surface-radius) var(--main-surface-radius) 0;
   color: color-mix(in srgb, var(--drop-color) 60%, var(--foreground));
   font-size: 13px;
   font-weight: 500;
@@ -141,64 +225,230 @@ body:has(.panel-divider[data-active=true]) * { cursor: col-resize !important; us
   --drop-color: color-mix(in srgb, var(--ring) 83%, var(--foreground));
   --drop-tint: 22%;
 }
-.swap-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.swap-choices button {
-  cursor: pointer;
-  padding: 14px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
+.swap-popover {
+  width: max-content;
+  min-width: 214px;
+  max-width: var(--available-width);
+  padding: 6px;
   font-size: 13px;
+  -webkit-app-region: no-drag;
 }
-.swap-choices button:hover { background: var(--muted); }
-.swap-choices span { display: block; margin-bottom: 5px; color: var(--muted-foreground); font-size: 12px; }
+.swap-popover h2 { padding: 3px 7px 5px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+.swap-choices { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.swap-choices::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  pointer-events: none;
+}
+.swap-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px;
+  min-height: 36px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.swap-choices button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ring) 9%, transparent);
+  color: var(--ring);
+}
+.swap-choices button:dir(rtl) svg { scale: -1 1; }
+body:has(.swap-choices [data-target=files]:is(:hover, :focus-visible)) [data-screen-panel=files],
+body:has(.swap-choices [data-target=device]:is(:hover, :focus-visible)) [data-screen-panel=device],
+body:has(.swap-choices [data-target=chat]:is(:hover, :focus-visible)) [data-screen-panel=chat] {
+  outline: 1.5px solid color-mix(in srgb, var(--foreground) 40%, transparent);
+  outline-offset: -2px;
+}
 
 /* Keep Atlas's native page dots. Only workspace thumbnails participate in drops. */
 [data-atlas-overview-overlay] > :is([data-atlas-overview-target="chat"], [data-atlas-overview-target="device"], [data-atlas-overview-target="files"]) {
   cursor: grab;
   color: transparent;
+  font-size: 0;
   user-select: none;
   touch-action: none;
   border-radius: 7px;
 }
-[data-atlas-overview-overlay]:has([data-drop]) > button {
-  cursor: grabbing;
+/* The overview owns its hit boxes. Draw the proposed layout above them
+   in viewport pixels without resizing the real panels during a gesture. */
+.main-canvas-viewport:has(.overview-readout) :is([data-shell-overview-brand], [data-shell-overview-social]) {
+  visibility: hidden;
+}
+.main-canvas-viewport:has(> .overview-motion) [data-atlas-overview-overlay] > button {
   border-color: transparent;
+  outline: none;
   color: transparent;
+  cursor: grabbing;
 }
-[data-atlas-overview-overlay] > [data-drop]::after {
-  content: "";
+.main-canvas-viewport:has(> .overview-motion[data-selected=true]) [data-atlas-overview-overlay] > button { cursor: pointer; }
+.main-canvas-viewport:has(> .overview-motion) .main-screen-leading { opacity: .35; }
+/* During pointer capture the overlay itself owns the cursor. */
+.main-canvas-viewport:has(> .overview-motion[data-over-leading=true]) [data-atlas-overview-overlay],
+.main-canvas-viewport:has(> .overview-motion) [data-atlas-overview-overlay] > button[data-atlas-overview-target=leading] {
+  cursor: not-allowed;
+}
+.overview-fixed-hint {
   position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  border: 2px dashed #398aff;
-  background: rgb(57 138 255 / 9%);
-}
-[data-atlas-overview-overlay] > [data-drop=source]::after {
-  border-color: #9675ec;
-  background: rgb(150 117 236 / 6%);
-}
-[data-atlas-overview-overlay] > [data-drop=start]::after { inset-inline-end: 50%; }
-[data-atlas-overview-overlay] > [data-drop=end]::after { inset-inline-start: 50%; }
-.main-screen-pane[data-previewing] > .main-screen-pane-body {
-  position: absolute;
-  top: 0;
-  left: calc(var(--preview-left) + var(--atlas-gutter));
-  width: calc(var(--preview-width) - 2 * var(--atlas-gutter));
-}
-.overview-drag-badge {
-  pointer-events: none;
-  position: fixed;
-  inset: 0 auto auto 0;
-  z-index: 100;
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 38px;
+  text-align: center;
+}
+.overview-fixed-hint span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--background);
+  box-shadow: 0 1px 6px #0001;
+}
+.overview-fixed-hint svg { flex-shrink: 0; }
+.overview-motion, .overview-readout, .overview-footnote, .overview-captions {
+  pointer-events: none;
+  user-select: none;
+  color: var(--foreground);
+  position: fixed;
+  z-index: 50;
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
+.overview-motion, .overview-captions { inset: 0; }
+.overview-captions span {
+  position: absolute;
+  translate: -50% 0;
+  color: var(--muted-foreground);
+}
+.overview-readout, .overview-footnote {
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.overview-readout {
+  top: 19vh;
+  translate: -50% -50%;
+  /* Keep the heading still when the drag hint disappears. */
+  display: grid;
+  grid-template-rows: auto 34px;
+  justify-items: center;
+  gap: 10px;
+}
+.overview-readout strong { font-size: clamp(17px, 1.8vw, 24px); font-weight: 600; }
+.overview-summary, .overview-options button, .overview-from, .overview-carry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.overview-summary { min-height: 34px; gap: 14px; font-size: 14px; color: var(--muted-foreground); }
+.overview-outline, .overview-options, .overview-carry { position: absolute; }
+.overview-outline[data-drop]::after {
+  /* Match the accent's lightness and opacity, keeping the destination neutral. */
+  --panel-tint: oklab(from var(--ring) l 0 0);
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 8px;
+  border: 2px dashed color-mix(in srgb, var(--foreground) 45%, transparent);
+  background: color-mix(in srgb, var(--panel-tint) 7%, transparent);
+}
+.overview-outline[data-drop=source]::after {
+  --panel-tint: var(--ring);
+  border-color: var(--ring);
+}
+.overview-captions [data-moving=true], .overview-readout [data-moving=true], .overview-from { color: var(--ring); }
+.overview-from { gap: 5px; font-weight: 500; }
+.overview-carry {
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 24px;
+  box-shadow: 0 0 0 1px var(--border), 0 3px 15px #0001;
+  background: color-mix(in srgb, var(--background) 96%, transparent);
+  font-weight: 500;
+  white-space: nowrap;
+  top: 0;
+  left: 0;
+  transform: translate(var(--carry-x), var(--carry-y));
+  color: var(--ring);
+}
+.overview-motion[dir=rtl] .overview-carry { translate: -100% 0; }
+/* The Atlas track is scaled and composited separately from the overlay.
+   Apply blur to its first visible pane, leaving hit targets unchanged. */
+.main-canvas-viewport:has(.overview-options)
+  .main-screen-pane:nth-child(1 of .main-screen-pane[data-atlas-collapsed=false]) > .main-screen-pane-body {
+  filter: blur(16px);
+  clip-path: inset(0);
+}
+/* Button margins stay inside the hit regions. */
+.overview-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  container-type: size;
+  overflow: hidden;
   border-radius: 10px;
-  color: white;
-  background: #2679ed;
-  box-shadow: 0 4px 14px rgb(35 95 198 / 24%);
+  background: color-mix(in srgb, var(--muted-foreground) 16%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.overview-options button {
+  --pad: clamp(6px, 3cqw, 18px);
+  --half-gap: clamp(2px, 1cqw, 6px);
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: clamp(3px, 2.6cqh, 12px);
+  margin: var(--half-gap) var(--pad) var(--pad);
+  border-radius: clamp(6px, 3cqw, 15px);
+  color: color-mix(in srgb, var(--foreground) 88%, var(--background));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--background) 84%, transparent), color-mix(in srgb, var(--background) 61%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--background) 80%, transparent), 0 3px 10px #19253712;
+  font-size: clamp(12px, min(5.4cqw, 7.4cqh), 19px);
+  font-weight: 550;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.overview-options [data-choice=swap] {
+  grid-column: 1 / -1;
+  margin-block: var(--pad) var(--half-gap);
+}
+.overview-options [data-choice=start] { margin-inline-end: var(--half-gap); }
+.overview-options [data-choice=end] { margin-inline-start: var(--half-gap); }
+.overview-options svg { width: clamp(22px, min(12cqw, 17cqh), 48px); height: auto; }
+.overview-options button:is([data-active=true], :focus-visible) {
+  background: color-mix(in srgb, var(--background) 93%, transparent);
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--foreground) 76%, transparent), 0 4px 14px #1925371a;
+  outline: none;
+}
+.overview-footnote { bottom: 34px; color: var(--muted-foreground); gap: 12px; min-height: 30px; }
+.overview-footnote strong { color: var(--foreground); font-weight: 500; }
+.overview-hint-divider {
+  width: 1px;
+  height: 1em;
+  margin-inline: 2px;
+  background: color-mix(in srgb, var(--foreground) 20%, transparent);
+}
+.overview-cancel {
+  font: inherit;
+  color: inherit;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.overview-motion[data-selected=true] :is(.overview-options, .overview-cancel) { pointer-events: auto; }
+.overview-motion[data-selected=true] .overview-cancel:hover { color: var(--foreground); }
+@media (prefers-reduced-motion: no-preference) {
+  .overview-options { animation: overview-show 140ms ease-out; }
+  @keyframes overview-show { from { transform: scale(.98); } }
 }
 
 /* Keep conversation notices readable when the split reaches its minimum. */

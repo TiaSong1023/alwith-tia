@@ -24,6 +24,7 @@ mock.module("@tauri-apps/api/event", () => ({
   once: unused("once"), emit: unused("emit"), emitTo: unused("emitTo")
 }))
 mock.module("@tauri-apps/api/core", () => ({
+  isTauri: () => false,
   Channel: class { constructor() { throw new Error("Unmocked native API: Channel") } },
   invoke: async (command: string, args: any) => {
     calls.push({ command, args })

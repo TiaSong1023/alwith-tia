@@ -36,11 +36,28 @@ tauri-plugin-http = "3.0.0-alpha.3"
 tauri-plugin-log = "3.0.0-alpha.3"
 tauri-plugin-os = "3.0.0-alpha.3"
 tauri-plugin-opener = "3.0.0-alpha.3"
-tauri-plugin-hasgard = { version = "0.8.5", optional = true, features = ["wry"] }
-tauri-runtime-wry = "3.0.0-alpha.7"
 tokio = { version = "1", features = ["full"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+tauri-plugin-hasgard = { version = "0.8", optional = true, features = ["cef"] }
+tauri-runtime-cef = { version = "3.0.0-alpha.8", features = ["unstable", "surface-embed"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "ws"] }
+base64 = "0.23"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+security-framework = "3"
+sys-locale = "0.3"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-hasgard = { version = "0.8", optional = true, features = ["wry"] }
+tauri-runtime-wry = "3.0.0-alpha.7"
+
+# The SurfaceEmbed runtime and its paired bindings are published together on npm.
+[patch.crates-io]
+tauri-runtime-cef = { path = "../node_modules/@nyssance/tauri-runtime-cef/rust" }
+cef = { path = "../node_modules/@nyssance/cef-rs/rust/cef" }
+cef-dll-sys = { path = "../node_modules/@nyssance/cef-rs/rust/sys" }

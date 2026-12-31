@@ -1,0 +1,24 @@
+diff --git a/dist/chunk-81kyq93w.js b/dist/chunk-81kyq93w.js
+--- a/dist/chunk-81kyq93w.js
++++ b/dist/chunk-81kyq93w.js
+@@ -219,8 +219,9 @@
+     const container = (typeof target === "function" ? target() : target) ?? controller.root;
+     if (wrapper.parentElement !== container)
+       container.append(wrapper);
+-    const pages = paginationPages(controller.getGeometry());
+-    const active = controller.getState().activeRegion;
++    // A pinned sidebar can own focus without owning a page dot.
++    const geometry = controller.getGeometry();
++    const pages = paginationPages(geometry);
+     nav.hidden = pages.length <= 1;
+     wrapper.hidden = nav.hidden;
+     nav.setAttribute("aria-label", typeof config === "object" ? config.label ?? "Pages" : "Pages");
+@@ -252,7 +253,7 @@
+     }
+     pages.forEach((page, index) => {
+       const button = nav.children[index];
+-      if (active && page.regions.includes(active))
++      if (page.snap === geometry.selected)
+         button.setAttribute("aria-current", "page");
+       else
+         button.removeAttribute("aria-current");

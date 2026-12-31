@@ -10,6 +10,7 @@ import { $ } from "bun"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { themeIds } from "../src/seasonal-theme"
+import { stageBrowser } from "./stage-browser"
 
 const root = resolve(import.meta.dirname, "..")
 // A fresh project has no bundle icons yet; tauri::generate_context! needs them before the first build.
@@ -24,6 +25,10 @@ for (const id of themeIds) {
 const licenses = join(resources, "licenses")
 mkdirSync(binaries, { recursive: true })
 mkdirSync(licenses, { recursive: true })
+await stageBrowser(root)
+for (const notice of ["ALwith-U-Apache-2.0.txt", "ALwith-U-NOTICE.txt"]) {
+  copyFileSync(join(root, "LICENSES", notice), join(licenses, notice))
+}
 
 const TARGETS: Record<string, { bun: string; exe: string }> = {
   "aarch64-apple-darwin": { bun: "@oven/bun-darwin-aarch64", exe: "" },
